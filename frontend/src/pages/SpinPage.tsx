@@ -25,7 +25,7 @@ type LoadingTarget = 'all' | 'food' | 'drink' | null;
 
 export function SpinPage() {
   const [filters, setFilters] = useState<SpinFilters>(() => ({
-    mode: 'combo',
+    mode: 'food',
     tag: null,
     minPrice: '',
     maxPrice: '',

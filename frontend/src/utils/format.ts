@@ -4,7 +4,6 @@ export const MAX_PRICE_BOUND = 200_000_000;
 export const MAX_SKIPPED_IDS = 100;
 
 export const MODE_OPTIONS: ReadonlyArray<{ value: SpinMode; label: string }> = [
-  { value: 'combo', label: 'Món + Nước' },
   { value: 'food', label: 'Món' },
   { value: 'drink', label: 'Nước' },
 ];

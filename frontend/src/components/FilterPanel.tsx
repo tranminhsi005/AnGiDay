@@ -127,12 +127,7 @@ export function FilterPanel({
         </fieldset>
 
         <fieldset className="filter-group">
-          <legend className="filter-legend">
-            Khoảng giá (VND)
-            {filters.mode === 'combo' && (
-              <span className="filter-legend__hint"> · tính tổng Món + Nước</span>
-            )}
-          </legend>
+          <legend className="filter-legend">Khoảng giá (VND)</legend>
           <div className="chip-row">
             {PRICE_PRESETS.map((preset) => {
               const active = isPresetActive(preset.min, preset.max);
