@@ -439,7 +439,12 @@ export function DishForm({
           </label>
           <div className="upload-box">
             <div className="upload-box__preview">
-              <DishImage src={draft.imageUrl} alt="Xem trước ảnh món" kind={draft.kind} />
+              <DishImage
+                src={draft.imageUrl}
+                alt="Xem trước ảnh món"
+                kind={draft.kind}
+                zoomLabel={draft.name.trim() || (draft.kind === 'drink' ? 'đồ uống' : 'món ăn')}
+              />
             </div>
             <div className="upload-box__controls">
               <label htmlFor="dish-image" className="btn btn--secondary">

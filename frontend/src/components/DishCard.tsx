@@ -64,7 +64,7 @@ export function DishCard({
       aria-busy={isRerolling}
     >
       <div className="dish-card__media">
-        <DishImage src={dish.image_url} alt={dish.name} kind={dish.kind} />
+        <DishImage src={dish.image_url} alt={dish.name} kind={dish.kind} zoomLabel={dish.name} />
         <span className={`kind-badge ${isDrink ? 'kind-badge--drink' : 'kind-badge--food'}`}>
           {isDrink ? (
             <CoffeeIcon size={15} weight="bold" aria-hidden="true" />

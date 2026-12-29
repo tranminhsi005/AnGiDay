@@ -333,7 +333,13 @@ export function ManageDishesPage() {
               {listData.items.map((dish) => (
                 <li key={dish.id} className="manage-item">
                   <div className="manage-item__thumb">
-                    <DishImage src={dish.image_url} alt="" kind={dish.kind} />
+                    <DishImage
+                      src={dish.image_url}
+                      alt=""
+                      kind={dish.kind}
+                      zoomLabel={dish.name}
+                      showZoomHint={false}
+                    />
                   </div>
 
                   <div className="manage-item__info">
