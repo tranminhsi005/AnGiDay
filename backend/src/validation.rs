@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::error::AppError;
 use crate::models::{DishKind, MealTime, VALID_TAG_SLUGS};
 
-pub const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 pub const MAX_DISH_PRICE: i32 = 100_000_000;
 pub const MAX_NAME_CHARS: usize = 100;
 

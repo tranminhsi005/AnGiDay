@@ -90,7 +90,7 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(json["error"]["code"], "NOT_FOUND");
 
-        let (status, json) = read_error_response(AppError::payload_too_large("Ảnh vượt 2 MB")).await;
+        let (status, json) = read_error_response(AppError::payload_too_large("Ảnh vượt 20 MB")).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(json["error"]["code"], "PAYLOAD_TOO_LARGE");
 

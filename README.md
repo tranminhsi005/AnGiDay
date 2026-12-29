@@ -74,7 +74,7 @@ AnGi/
    - Vào **Storage → New bucket**.
    - Đặt tên: `dish-images`.
    - Bật **Public bucket** (để frontend đọc ảnh công khai qua URL `/storage/v1/object/public/dish-images/<uuid>.<ext>`).
-   - *(Khuyến nghị)* Ở phần cấu hình bucket: đặt **File size limit** = `2 MB` và **Allowed MIME types** = `image/jpeg, image/png, image/webp`.
+   - *(Khuyến nghị)* Ở phần cấu hình bucket: đặt **File size limit** = `20 MB` và **Allowed MIME types** = `image/jpeg, image/png, image/webp`.
    - **Không tạo policy ghi (INSERT/UPDATE/DELETE)** cho `anon` hoặc `authenticated` — chỉ backend dùng `SUPABASE_SECRET_KEY` mới được tải ảnh lên.
 
 ### Bước 2. Cấu hình biến môi trường
@@ -147,7 +147,7 @@ Mọi lỗi đều trả JSON thống nhất `{ "error": { "code": "...", "messa
 | `POST` | `/api/dishes` | Thêm món (giới hạn 30 req/phút/IP) |
 | `PUT` | `/api/dishes/{id}` | Cập nhật món (giới hạn 30 req/phút/IP) |
 | `DELETE` | `/api/dishes/{id}` | Xóa mềm (`deleted_at = now()`, giới hạn 30 req/phút/IP) |
-| `POST` | `/api/images` | Upload ảnh JPG/PNG/WebP ≤ 2 MB kiểm tra magic bytes (giới hạn 10 req/phút/IP) |
+| `POST` | `/api/images` | Upload ảnh JPG/PNG/WebP ≤ 20 MB kiểm tra magic bytes (giới hạn 10 req/phút/IP) |
 
 Ví dụ gọi thử bằng PowerShell:
 

@@ -435,7 +435,7 @@ export function DishForm({
 
         <div className="form-group">
           <label htmlFor="dish-image" className="form-label">
-            Ảnh món (tùy chọn · JPG/PNG/WebP, tối đa 2 MB)
+            Ảnh món (tùy chọn · JPG/PNG/WebP, tối đa 20 MB)
           </label>
           <div className="upload-box">
             <div className="upload-box__preview">

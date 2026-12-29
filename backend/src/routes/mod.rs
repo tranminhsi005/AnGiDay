@@ -19,7 +19,7 @@ pub mod tags;
 
 const WRITE_LIMIT_PER_MIN: u32 = 30;
 const UPLOAD_LIMIT_PER_MIN: u32 = 10;
-const IMAGE_BODY_LIMIT_BYTES: usize = 10 * 1024 * 1024;
+const IMAGE_BODY_LIMIT_BYTES: usize = crate::validation::MAX_IMAGE_BYTES + 1024 * 1024;
 
 #[derive(Clone)]
 pub struct StorageConfig {
@@ -50,7 +50,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(pool: PgPool, storage: StorageConfig) -> Self {
         let http_client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(30))
             .user_agent("an-gi-gio-backend/0.1")
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());

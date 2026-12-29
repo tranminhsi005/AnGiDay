@@ -5,7 +5,7 @@ import type {
   DishMutationPayload,
 } from '../types.ts';
 
-export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_DISH_PRICE = 100_000_000;
 export const MAX_NAME_LENGTH = 100;
 
@@ -93,7 +93,7 @@ export function validateImageFile(file: {
     return 'File ảnh trống.';
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return 'Ảnh vượt quá dung lượng tối đa 2 MB.';
+    return 'Ảnh vượt quá dung lượng tối đa 20 MB.';
   }
   const typeOk = ALLOWED_IMAGE_TYPES.has(file.type.toLowerCase());
   const extOk = ALLOWED_IMAGE_EXT.test(file.name);

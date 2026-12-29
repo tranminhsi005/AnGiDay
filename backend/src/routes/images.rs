@@ -25,7 +25,7 @@ pub async fn upload_image(
 
     while let Some(mut field) = multipart.next_field().await.map_err(|err| {
         if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            AppError::payload_too_large("Ảnh vượt quá dung lượng tối đa 2 MB.")
+            AppError::payload_too_large("Ảnh vượt quá dung lượng tối đa 20 MB.")
         } else {
             AppError::bad_request("Dữ liệu tải ảnh không hợp lệ.")
         }
@@ -37,14 +37,14 @@ pub async fn upload_image(
         let mut buffer = Vec::new();
         while let Some(chunk) = field.chunk().await.map_err(|err| {
             if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
-                AppError::payload_too_large("Ảnh vượt quá dung lượng tối đa 2 MB.")
+                AppError::payload_too_large("Ảnh vượt quá dung lượng tối đa 20 MB.")
             } else {
                 AppError::bad_request("Không đọc được nội dung file ảnh.")
             }
         })? {
             if buffer.len().saturating_add(chunk.len()) > MAX_IMAGE_BYTES {
                 return Err(AppError::payload_too_large(
-                    "Ảnh vượt quá dung lượng tối đa 2 MB.",
+                    "Ảnh vượt quá dung lượng tối đa 20 MB.",
                 ));
             }
             buffer.extend_from_slice(&chunk);

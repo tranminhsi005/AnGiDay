@@ -41,18 +41,18 @@ test('validateMapsUrl allows exact Google Maps domains and rejects lookalikes', 
   assert.ok(validateMapsUrl('https://maps.app.goo.gl:8443/abc'));
 });
 
-test('validateImageFile checks 2 MB limit and allowed formats', () => {
+test('validateImageFile checks 20 MB limit and allowed formats', () => {
   assert.equal(
-    validateImageFile({ size: 500_000, type: 'image/jpeg', name: 'pho.jpg' }),
+    validateImageFile({ size: 5 * 1024 * 1024, type: 'image/jpeg', name: 'pho.jpg' }),
     null,
   );
   assert.equal(
-    validateImageFile({ size: 2 * 1024 * 1024, type: 'image/webp', name: 'tra.webp' }),
+    validateImageFile({ size: 20 * 1024 * 1024, type: 'image/webp', name: 'tra.webp' }),
     null,
   );
   assert.ok(validateImageFile({ size: 0, type: 'image/png', name: 'empty.png' }));
   assert.ok(
-    validateImageFile({ size: 2 * 1024 * 1024 + 1, type: 'image/png', name: 'big.png' }),
+    validateImageFile({ size: 20 * 1024 * 1024 + 1, type: 'image/png', name: 'big.png' }),
   );
   assert.ok(validateImageFile({ size: 1000, type: 'image/gif', name: 'anim.gif' }));
 });
