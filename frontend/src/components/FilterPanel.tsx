@@ -1,11 +1,11 @@
 import {
   ArrowClockwiseIcon,
   CloudRainIcon,
-  ShuffleIcon,
   WarningCircleIcon,
 } from '@phosphor-icons/react';
 import type { AvoidPrefs, MealTime, SpinFilters, SpinMode, Tag } from '../types.ts';
 import { MEAL_OPTIONS, MODE_OPTIONS, PRICE_PRESETS, TAG_LABELS } from '../utils/format.ts';
+import { Dice3D } from './Dice3D.tsx';
 
 interface FilterPanelProps {
   filters: SpinFilters;
@@ -257,12 +257,7 @@ export function FilterPanel({
         </fieldset>
 
         <button type="submit" className="btn btn--primary spin-cta" disabled={isBusy}>
-          <ShuffleIcon
-            size={20}
-            weight="bold"
-            className={isBusy ? 'is-spinning' : undefined}
-            aria-hidden="true"
-          />
+          <Dice3D size="1.35em" fast={isBusy} className="spin-cta__die" />
           <span>{isBusy ? 'Đang quay...' : 'Quay'}</span>
         </button>
       </form>

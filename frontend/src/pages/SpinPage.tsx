@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ShuffleIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { WarningCircleIcon } from '@phosphor-icons/react';
 import { ApiError, fetchSpin, fetchTags } from '../api/client.ts';
 import { detectRainFromBrowser } from '../api/weather.ts';
+import { Dice3D } from '../components/Dice3D.tsx';
 import { DishCard } from '../components/DishCard.tsx';
 import { FilterPanel } from '../components/FilterPanel.tsx';
 import type {
@@ -19,11 +20,22 @@ import {
   getCurrentMealTime,
   validatePriceRange,
 } from '../utils/format.ts';
+import { DEFAULT_MARQUEE_DISHES } from '../utils/landing.ts';
 import { loadAvoidPrefs, saveAvoidPrefs } from '../utils/storage.ts';
 
 type LoadingTarget = 'all' | 'food' | 'drink' | null;
 
-export function SpinPage() {
+interface SpinPageProps {
+  previewNames?: string[];
+  onRainChange?: (rain: boolean) => void;
+  onCelebrate?: () => void;
+}
+
+export function SpinPage({
+  previewNames = DEFAULT_MARQUEE_DISHES,
+  onRainChange,
+  onCelebrate,
+}: SpinPageProps) {
   const [filters, setFilters] = useState<SpinFilters>(() => ({
     mode: 'food',
     tag: null,
@@ -46,12 +58,20 @@ export function SpinPage() {
   const [result, setResult] = useState<SpinResponse | null>(null);
   const [revealSeq, setRevealSeq] = useState(0);
   const [loadingTarget, setLoadingTarget] = useState<LoadingTarget>(null);
+  const [reelName, setReelName] = useState('');
+  const [isShaking, setIsShaking] = useState(false);
   const [onlyOptionTarget, setOnlyOptionTarget] = useState<RerollTarget | null>(null);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [spinError, setSpinError] = useState<string | null>(null);
 
   const spinAbortRef = useRef<AbortController | null>(null);
   const resultSectionRef = useRef<HTMLElement | null>(null);
+  const reelTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    onRainChange?.(filters.rain);
+  }, [filters.rain, onRainChange]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,18 +104,32 @@ export function SpinPage() {
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    return () => spinAbortRef.current?.abort();
+  const stopReelTimer = useCallback(() => {
+    if (reelTimerRef.current !== null) {
+      window.clearTimeout(reelTimerRef.current);
+      reelTimerRef.current = null;
+    }
   }, []);
+
+  useEffect(() => {
+    return () => {
+      spinAbortRef.current?.abort();
+      stopReelTimer();
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+    };
+  }, [stopReelTimer]);
 
   const clearResultOnFilterChange = useCallback(() => {
     spinAbortRef.current?.abort();
     spinAbortRef.current = null;
+    stopReelTimer();
     setLoadingTarget(null);
     setResult(null);
     setOnlyOptionTarget(null);
     setSpinError(null);
-  }, []);
+  }, [stopReelTimer]);
 
   const handleChangeMode = (mode: SpinMode) => {
     if (mode === filters.mode) return;
@@ -159,7 +193,22 @@ export function SpinPage() {
     const reduceMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+    el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+  };
+
+  const triggerShake = () => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setIsShaking(false);
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+    }
+    window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      shakeTimerRef.current = window.setTimeout(() => {
+        setIsShaking(false);
+        shakeTimerRef.current = null;
+      }, 420);
+    });
   };
 
   const runSpin = async (
@@ -177,9 +226,29 @@ export function SpinPage() {
     setOnlyOptionTarget(null);
 
     spinAbortRef.current?.abort();
+    stopReelTimer();
     const controller = new AbortController();
     spinAbortRef.current = controller;
     setLoadingTarget(target);
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const names = previewNames.length > 0 ? previewNames : DEFAULT_MARQUEE_DISHES;
+    const minReelMs = target === 'all' && !reduceMotion ? 860 : 0;
+    const startedAt = performance.now();
+
+    if (target === 'all') {
+      requestAnimationFrame(scrollResultIntoView);
+      if (!reduceMotion) {
+        let step = 0;
+        const cycle = () => {
+          setReelName(names[step % names.length]);
+          step += 1;
+          const delay = Math.min(140, 50 + step * 7);
+          reelTimerRef.current = window.setTimeout(cycle, delay);
+        };
+        cycle();
+      }
+    }
 
     try {
       const data = await fetchSpin(
@@ -199,16 +268,38 @@ export function SpinPage() {
         controller.signal,
       );
 
+      if (minReelMs > 0) {
+        const elapsed = performance.now() - startedAt;
+        if (elapsed < minReelMs) {
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, minReelMs - elapsed);
+          });
+        }
+      }
+
+      if (controller.signal.aborted) return;
+
+      stopReelTimer();
       setResult(data);
       setLoadingTarget(null);
+
+      const wonDish = data.food !== null || data.drink !== null;
       if (target === 'all') {
         setRevealSeq((n) => n + 1);
+        if (wonDish) {
+          triggerShake();
+          onCelebrate?.();
+        }
         requestAnimationFrame(scrollResultIntoView);
       } else if (data.status === 'only_option') {
         setOnlyOptionTarget(target);
+      } else if (wonDish) {
+        setRevealSeq((n) => n + 1);
+        onCelebrate?.();
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
+      stopReelTimer();
       setLoadingTarget(null);
       setSpinError(
         err instanceof ApiError
@@ -242,7 +333,7 @@ export function SpinPage() {
         : 'Đang ghép món ăn và đồ uống...';
 
   return (
-    <div className="spin-page">
+    <div className={`spin-page ${isShaking ? 'is-shaking' : ''}`}>
       <FilterPanel
         filters={filters}
         tags={tags}
@@ -283,33 +374,27 @@ export function SpinPage() {
         )}
 
         {!spinError && loadingTarget === 'all' && (
-          <div className="loading-wrap" aria-busy="true" aria-label={loadingText}>
+          <div className="reel-stage reel-stage--spinning" aria-busy="true" aria-label={loadingText}>
             <div className="spin-progress" aria-hidden="true">
               <span className="spin-progress__bar" />
             </div>
-            <p className="loading-caption">{loadingText}</p>
-            <div className={`result-grid ${filters.mode === 'combo' ? 'result-grid--combo' : ''}`}>
-              {(filters.mode === 'combo' ? ['food', 'drink'] : [filters.mode]).map((slot) => (
-                <div key={slot} className="dish-card-skeleton">
-                  <div className="skeleton-media" />
-                  <div className="skeleton-line skeleton-line--lg" />
-                  <div className="skeleton-line skeleton-line--sm" />
-                  <div className="skeleton-actions" />
-                </div>
-              ))}
+            <div className="reel-stage__die">
+              <Dice3D size="3.75rem" fast />
             </div>
+            <p className="reel-stage__name">{reelName || loadingText}</p>
+            <p className="reel-stage__caption">{loadingText}</p>
           </div>
         )}
 
         {!spinError && !isBusy && result === null && (
-          <div className="state-box state-box--idle" role="status">
-            <ShuffleIcon size={22} weight="bold" aria-hidden="true" />
-            <div>
-              <p className="state-box__title">Sẵn sàng chọn món</p>
-              <p className="state-box__desc">
-                Chọn tiêu chí ở trên rồi bấm <strong>Quay</strong> để nhận gợi ý.
-              </p>
+          <div className="reel-stage reel-stage--idle" role="status">
+            <div className="reel-stage__die">
+              <Dice3D size="3.5rem" />
             </div>
+            <h3 className="reel-stage__title">Bấm quay nào</h3>
+            <p className="reel-stage__caption">
+              Chọn tiêu chí ở trên rồi bấm <strong>Quay</strong> để nhận gợi ý.
+            </p>
           </div>
         )}
 

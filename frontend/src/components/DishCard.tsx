@@ -14,6 +14,7 @@ import {
 import type { Dish } from '../types.ts';
 import { formatVndRange, isSafeHttpsUrl } from '../utils/format.ts';
 import { DishImage } from './DishImage.tsx';
+import { SteamPlumes } from './SteamPlumes.tsx';
 
 interface DishCardProps {
   dish: Dish;
@@ -66,7 +67,7 @@ export function DishCard({
 
   return (
     <article
-      className={`dish-card ${isDrink ? 'dish-card--drink' : 'dish-card--food'} ${
+      className={`dish-card dish-card--win ${isDrink ? 'dish-card--drink' : 'dish-card--food'} ${
         isRerolling ? 'dish-card--loading' : ''
       }`}
       style={cardStyle}
@@ -74,6 +75,7 @@ export function DishCard({
     >
       <div className="dish-card__media">
         <DishImage src={dish.image_url} alt={dish.name} kind={dish.kind} zoomLabel={dish.name} />
+        {!isDrink && dish.is_soup && <SteamPlumes variant="card" />}
         <span className={`kind-badge ${isDrink ? 'kind-badge--drink' : 'kind-badge--food'}`}>
           {isDrink ? (
             <CoffeeIcon size={15} weight="bold" aria-hidden="true" />

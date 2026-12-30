@@ -1,12 +1,36 @@
 import type { AvoidPrefs } from '../types.ts';
 
 export const AVOID_STORAGE_KEY = 'an_gi_gio_avoid_v1';
+export const THEME_STORAGE_KEY = 'an_gi_gio_theme_v1';
+
+export type ThemePreference = 'light' | 'dark' | null;
 
 export const DEFAULT_AVOID_PREFS: AvoidPrefs = {
   noSeafood: false,
   noSpicy: false,
   vegetarian: false,
 };
+
+export function loadThemePreference(): ThemePreference {
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return raw === 'light' || raw === 'dark' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveThemePreference(theme: ThemePreference): void {
+  try {
+    if (theme === null) {
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }
+  } catch {
+    // Bỏ qua lỗi quota hoặc trình duyệt chặn localStorage.
+  }
+}
 
 export function loadAvoidPrefs(): AvoidPrefs {
   try {
