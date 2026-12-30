@@ -161,6 +161,7 @@ export interface SpinRequestInput {
   min?: number;
   max?: number;
   meal: MealTime | null;
+  nowMin?: number;
   rain: boolean;
   avoid: AvoidPrefs;
   skipped: string[];

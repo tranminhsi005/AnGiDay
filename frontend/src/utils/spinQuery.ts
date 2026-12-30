@@ -1,5 +1,15 @@
-import type { SpinRequestInput } from '../types.ts';
-import { MAX_SKIPPED_IDS } from './format.ts';
+import type { MealTime, SpinRequestInput } from '../types.ts';
+import { getCurrentMealTime, MAX_SKIPPED_IDS } from './format.ts';
+
+export function resolveSpinNowMin(
+  selectedMeal: MealTime | null,
+  now: Date = new Date(),
+): number | undefined {
+  if (selectedMeal === null || selectedMeal !== getCurrentMealTime(now)) {
+    return undefined;
+  }
+  return now.getHours() * 60 + now.getMinutes();
+}
 
 export function toggleTagSelection(current: string[], slug: string): string[] {
   const trimmed = slug.trim();
@@ -35,6 +45,14 @@ export function buildSpinSearchParams(input: SpinRequestInput): URLSearchParams 
   }
   if (input.meal) {
     params.set('meal', input.meal);
+  }
+  if (
+    input.nowMin !== undefined &&
+    Number.isInteger(input.nowMin) &&
+    input.nowMin >= 0 &&
+    input.nowMin <= 1439
+  ) {
+    params.set('now_min', String(input.nowMin));
   }
   if (input.rain) {
     params.set('rain', 'true');

@@ -505,4 +505,32 @@ async fn spin_filters_by_opening_hours_overlap() {
 
     let (_status, late_json) = get_json(&app, "/api/spin?mode=food&meal=late").await;
     assert_eq!(late_json["food"]["id"], night_id.to_string());
+
+    // Món 06:00-17:00 giao với buổi tối nhưng lúc 18:58 (1138) đã đóng cửa -> phải bị loại.
+    let closed_evening_id = insert_dish(
+        &pool,
+        "Bánh mì 06h-17h",
+        "food",
+        25_000,
+        35_000,
+        &["morning", "noon", "evening"],
+        &["an-no"],
+        false,
+        false,
+        false,
+        false,
+        false,
+    )
+    .await;
+    sqlx::query("UPDATE dishes SET open_time = 360, close_time = 1020 WHERE id = $1")
+        .bind(closed_evening_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for _ in 0..10 {
+        let (_status, ev_json) =
+            get_json(&app, "/api/spin?mode=food&meal=evening&now_min=1138").await;
+        assert_eq!(ev_json["food"]["id"], night_id.to_string());
+    }
 }

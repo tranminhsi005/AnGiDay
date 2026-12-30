@@ -4,7 +4,13 @@ import {
   WarningCircleIcon,
 } from '@phosphor-icons/react';
 import type { AvoidPrefs, MealTime, SpinFilters, SpinMode, Tag } from '../types.ts';
-import { MEAL_OPTIONS, MODE_OPTIONS, PRICE_PRESETS, TAG_LABELS } from '../utils/format.ts';
+import {
+  getCurrentMealTime,
+  MEAL_OPTIONS,
+  MODE_OPTIONS,
+  PRICE_PRESETS,
+  TAG_LABELS,
+} from '../utils/format.ts';
 import { Dice3D } from './Dice3D.tsx';
 
 interface FilterPanelProps {
@@ -204,6 +210,11 @@ export function FilterPanel({
               );
             })}
           </div>
+          {filters.meal !== null && filters.meal === getCurrentMealTime() && (
+            <p className="field-hint">
+              Đang lọc theo giờ hiện tại — tự bỏ qua quán đã đóng hoặc chưa mở cửa.
+            </p>
+          )}
         </fieldset>
 
         <div className="filter-group">

@@ -24,6 +24,7 @@ pub struct SpinParams {
     pub min: Option<i64>,
     pub max: Option<i64>,
     pub meal: Option<MealTime>,
+    pub now_min: Option<i16>,
     pub rain: bool,
     pub no_seafood: bool,
     pub no_spicy: bool,
@@ -86,6 +87,21 @@ impl SpinParams {
             ),
         };
 
+        let now_min = match get_non_empty(map, "now_min") {
+            None => None,
+            Some(raw) => {
+                let val = raw
+                    .parse::<i16>()
+                    .map_err(|_| AppError::bad_request("Tham số now_min phải là số nguyên (0–1439)."))?;
+                if !(0..=1439).contains(&val) {
+                    return Err(AppError::bad_request(
+                        "Tham số now_min phải nằm trong khoảng 0 đến 1439.",
+                    ));
+                }
+                Some(val)
+            }
+        };
+
         let rain = parse_bool_param(map, "rain")?;
         let no_seafood = parse_bool_param(map, "no_seafood")?;
         let no_spicy = parse_bool_param(map, "no_spicy")?;
@@ -140,6 +156,7 @@ impl SpinParams {
             min,
             max,
             meal,
+            now_min,
             rain,
             no_seafood,
             no_spicy,
@@ -203,6 +220,15 @@ fn parse_skipped_param(map: &HashMap<String, String>) -> Result<Vec<Uuid>, AppEr
     }
 
     Ok(ids)
+}
+
+/// Kiểm tra quán mở cửa theo khung giờ `open_time..close_time` tại đúng phút `now_min` (0..=1439).
+pub fn is_open_at_minute(open_time: i16, close_time: i16, now_min: i16) -> bool {
+    if open_time < close_time {
+        open_time <= now_min && now_min < close_time
+    } else {
+        now_min >= open_time || now_min < close_time
+    }
 }
 
 /// Trọng số của một món theo đúng luật mục 4.3.
@@ -410,7 +436,26 @@ fn push_common_filters(
         qb.push("::TEXT[]))");
     }
 
-    if let Some(meal) = params.meal {
+    if let Some(now_min) = params.now_min {
+        // Khi quay ở đúng buổi hiện tại, lọc chặt quán có giờ mở/đóng cửa phải đang mở tại phút now_min.
+        qb.push(" AND ((d.open_time IS NOT NULL AND d.close_time IS NOT NULL AND ");
+        qb.push("((d.open_time < d.close_time AND d.open_time <= ");
+        qb.push_bind(now_min);
+        qb.push(" AND ");
+        qb.push_bind(now_min);
+        qb.push(" < d.close_time) OR (d.open_time > d.close_time AND (");
+        qb.push_bind(now_min);
+        qb.push(" >= d.open_time OR ");
+        qb.push_bind(now_min);
+        qb.push(" < d.close_time))))");
+        if let Some(meal) = params.meal {
+            qb.push(" OR (d.open_time IS NULL AND d.close_time IS NULL AND d.meal_times @> ARRAY[");
+            qb.push_bind(meal.as_str());
+            qb.push("]::TEXT[]))");
+        } else {
+            qb.push(" OR (d.open_time IS NULL AND d.close_time IS NULL))");
+        }
+    } else if let Some(meal) = params.meal {
         // Món có giờ mở/đóng cửa thì lọc theo giao khoảng giờ; món chưa có giờ thì fallback meal_times (tận dụng GIN index).
         qb.push(" AND ((d.open_time IS NOT NULL AND d.close_time IS NOT NULL AND ");
         match meal {
@@ -653,6 +698,38 @@ mod tests {
         assert_eq!(params.meal, None);
         assert!(params.skipped.is_empty());
         assert_eq!(params.reroll, None);
+    }
+
+    #[test]
+    fn parse_now_min_and_open_at_minute_checks() {
+        assert_eq!(
+            SpinParams::from_query_map(&query(&[("now_min", "0")])).unwrap().now_min,
+            Some(0)
+        );
+        assert_eq!(
+            SpinParams::from_query_map(&query(&[("now_min", "1138")])).unwrap().now_min,
+            Some(1138)
+        );
+        assert_eq!(
+            SpinParams::from_query_map(&query(&[("now_min", "1439")])).unwrap().now_min,
+            Some(1439)
+        );
+        assert!(SpinParams::from_query_map(&query(&[("now_min", "-1")])).is_err());
+        assert!(SpinParams::from_query_map(&query(&[("now_min", "1440")])).is_err());
+        assert!(SpinParams::from_query_map(&query(&[("now_min", "abc")])).is_err());
+
+        // 06:00 (360) -> 17:00 (1020)
+        assert!(!is_open_at_minute(360, 1020, 359));
+        assert!(is_open_at_minute(360, 1020, 360));
+        assert!(is_open_at_minute(360, 1020, 1019));
+        assert!(!is_open_at_minute(360, 1020, 1020));
+        assert!(!is_open_at_minute(360, 1020, 1138)); // 18:58
+
+        // Qua đêm: 18:00 (1080) -> 02:00 (120)
+        assert!(!is_open_at_minute(1080, 120, 1079));
+        assert!(is_open_at_minute(1080, 120, 1138)); // 18:58
+        assert!(is_open_at_minute(1080, 120, 90)); // 01:30
+        assert!(!is_open_at_minute(1080, 120, 120)); // 02:00
     }
 
     #[test]

@@ -21,7 +21,7 @@ import {
   validatePriceRange,
 } from '../utils/format.ts';
 import { DEFAULT_MARQUEE_DISHES } from '../utils/landing.ts';
-import { toggleTagSelection } from '../utils/spinQuery.ts';
+import { toggleTagSelection, resolveSpinNowMin } from '../utils/spinQuery.ts';
 import { loadAvoidPrefs, saveAvoidPrefs } from '../utils/storage.ts';
 
 type LoadingTarget = 'all' | 'food' | 'drink' | null;
@@ -275,6 +275,7 @@ export function SpinPage({
           min: validated.min,
           max: validated.max,
           meal: filters.meal,
+          nowMin: resolveSpinNowMin(filters.meal),
           rain: filters.rain,
           avoid: filters.avoid,
           skipped: nextSkipped,
