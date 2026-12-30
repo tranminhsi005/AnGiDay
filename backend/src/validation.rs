@@ -5,7 +5,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::models::{DishKind, MealTime, VALID_TAG_SLUGS};
+use crate::models::{meal_times_from_opening_hours, DishKind, MealTime, VALID_TAG_SLUGS};
 
 pub const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 pub const MAX_DISH_PRICE: i32 = 100_000_000;
@@ -124,6 +124,33 @@ pub fn validate_bucket_image_url(
     Ok(img.to_string())
 }
 
+/// Parse giờ định dạng `HH:MM` (00:00..=23:59) thành số phút từ 00:00.
+pub fn parse_hhmm_minutes(raw: &str) -> Result<i16, AppError> {
+    let trimmed = raw.trim();
+    let Some((hh, mm)) = trimmed.split_once(':') else {
+        return Err(AppError::bad_request(
+            "Giờ phải theo định dạng HH:MM (ví dụ 07:30).",
+        ));
+    };
+    if hh.len() != 2 || mm.len() != 2 || !hh.bytes().all(|b| b.is_ascii_digit()) || !mm.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(AppError::bad_request(
+            "Giờ phải theo định dạng HH:MM (ví dụ 07:30).",
+        ));
+    }
+    let hour: i16 = hh
+        .parse()
+        .map_err(|_| AppError::bad_request("Giờ không hợp lệ."))?;
+    let minute: i16 = mm
+        .parse()
+        .map_err(|_| AppError::bad_request("Phút không hợp lệ."))?;
+    if !(0..=23).contains(&hour) || !(0..=59).contains(&minute) {
+        return Err(AppError::bad_request(
+            "Giờ phải nằm trong khoảng 00:00 đến 23:59.",
+        ));
+    }
+    Ok(hour * 60 + minute)
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct DishPayload {
     pub name: Option<String>,
@@ -140,6 +167,8 @@ pub struct DishPayload {
     pub is_soup: Option<bool>,
     pub image_url: Option<String>,
     pub maps_url: Option<String>,
+    pub open_time: Option<String>,
+    pub close_time: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,6 +185,8 @@ pub struct ValidatedDish {
     pub is_soup: bool,
     pub image_url: Option<String>,
     pub maps_url: Option<String>,
+    pub open_time: Option<i16>,
+    pub close_time: Option<i16>,
 }
 
 pub fn validate_dish_payload(
@@ -213,22 +244,55 @@ pub fn validate_dish_payload(
         return Err(AppError::bad_request("Vui lòng chọn ít nhất 1 dịp."));
     }
 
-    let mut seen_meals = HashSet::new();
-    let mut meal_times = Vec::new();
-    for raw in payload.meal_times {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            continue;
+    let open_raw = payload
+        .open_time
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let close_raw = payload
+        .close_time
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let (open_time, close_time, meal_times) = match (open_raw, close_raw) {
+        (None, None) => {
+            let mut seen_meals = HashSet::new();
+            let mut meals = Vec::new();
+            for raw in payload.meal_times {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let meal = MealTime::parse(trimmed).ok_or_else(|| {
+                    AppError::bad_request(format!("Buổi không hợp lệ: {trimmed}."))
+                })?;
+                if seen_meals.insert(meal) {
+                    meals.push(meal);
+                }
+            }
+            if meals.is_empty() {
+                return Err(AppError::bad_request("Vui lòng chọn ít nhất 1 buổi."));
+            }
+            (None, None, meals)
         }
-        let meal = MealTime::parse(trimmed)
-            .ok_or_else(|| AppError::bad_request(format!("Buổi không hợp lệ: {trimmed}.")))?;
-        if seen_meals.insert(meal) {
-            meal_times.push(meal);
+        (Some(open_str), Some(close_str)) => {
+            let open_min = parse_hhmm_minutes(open_str)?;
+            let close_min = parse_hhmm_minutes(close_str)?;
+            if open_min == close_min {
+                return Err(AppError::bad_request(
+                    "Giờ mở cửa và giờ đóng cửa không được trùng nhau (nếu mở cả ngày hãy chọn 00:00 đến 23:59).",
+                ));
+            }
+            let derived = meal_times_from_opening_hours(open_min, close_min);
+            (Some(open_min), Some(close_min), derived)
         }
-    }
-    if meal_times.is_empty() {
-        return Err(AppError::bad_request("Vui lòng chọn ít nhất 1 buổi."));
-    }
+        _ => {
+            return Err(AppError::bad_request(
+                "Vui lòng nhập đủ cả giờ mở cửa và giờ đóng cửa.",
+            ));
+        }
+    };
 
     let has_seafood = payload
         .has_seafood
@@ -283,6 +347,8 @@ pub fn validate_dish_payload(
         is_soup,
         image_url,
         maps_url,
+        open_time,
+        close_time,
     })
 }
 
@@ -307,6 +373,8 @@ mod tests {
             is_soup: Some(true),
             image_url: None,
             maps_url: None,
+            open_time: None,
+            close_time: None,
         }
     }
 
@@ -430,5 +498,64 @@ mod tests {
         bad_price.price_min = Some(80_000);
         bad_price.price_max = Some(50_000);
         assert!(validate_dish_payload(bad_price, TEST_SUPABASE, TEST_BUCKET).is_err());
+    }
+
+    #[test]
+    fn parse_hhmm_and_opening_hours_derive_expected_meals() {
+        assert_eq!(parse_hhmm_minutes("00:00").unwrap(), 0);
+        assert_eq!(parse_hhmm_minutes("07:30").unwrap(), 450);
+        assert_eq!(parse_hhmm_minutes("23:59").unwrap(), 1439);
+        assert!(parse_hhmm_minutes("24:00").is_err());
+        assert!(parse_hhmm_minutes("7:30").is_err());
+        assert!(parse_hhmm_minutes("12:60").is_err());
+
+        // Quán sáng 06:00 - 11:00 chỉ lọt buổi Sáng (không lọt Trưa)
+        assert_eq!(
+            meal_times_from_opening_hours(360, 660),
+            vec![MealTime::Morning]
+        );
+        // Quán 10:30 - 14:00 lọt Sáng và Trưa
+        assert_eq!(
+            meal_times_from_opening_hours(630, 840),
+            vec![MealTime::Morning, MealTime::Noon]
+        );
+        // Quán qua đêm 18:00 - 02:00 lọt Tối và Khuya
+        assert_eq!(
+            meal_times_from_opening_hours(1080, 120),
+            vec![MealTime::Evening, MealTime::Late]
+        );
+        // Quán 07:00 - 00:00 lọt cả 4 buổi
+        assert_eq!(
+            meal_times_from_opening_hours(420, 0),
+            vec![
+                MealTime::Morning,
+                MealTime::Noon,
+                MealTime::Evening,
+                MealTime::Late
+            ]
+        );
+        // Quán khuya 22:00 - 04:00 chỉ lọt Khuya
+        assert_eq!(
+            meal_times_from_opening_hours(1320, 240),
+            vec![MealTime::Late]
+        );
+
+        let mut half_hours = valid_food_payload();
+        half_hours.open_time = Some("08:00".into());
+        assert!(validate_dish_payload(half_hours, TEST_SUPABASE, TEST_BUCKET).is_err());
+
+        let mut equal_hours = valid_food_payload();
+        equal_hours.open_time = Some("08:00".into());
+        equal_hours.close_time = Some("08:00".into());
+        assert!(validate_dish_payload(equal_hours, TEST_SUPABASE, TEST_BUCKET).is_err());
+
+        let mut with_hours = valid_food_payload();
+        with_hours.meal_times = vec![];
+        with_hours.open_time = Some("10:30".into());
+        with_hours.close_time = Some("14:00".into());
+        let parsed = validate_dish_payload(with_hours, TEST_SUPABASE, TEST_BUCKET).unwrap();
+        assert_eq!(parsed.open_time, Some(630));
+        assert_eq!(parsed.close_time, Some(840));
+        assert_eq!(parsed.meal_times, vec![MealTime::Morning, MealTime::Noon]);
     }
 }

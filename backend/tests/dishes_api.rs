@@ -74,11 +74,15 @@ async fn dishes_crud_search_filter_pagination_and_soft_delete() {
         "is_spicy": true,
         "is_vegetarian": false,
         "is_soup": true,
-        "maps_url": "https://maps.app.goo.gl/test123"
+        "maps_url": "https://maps.app.goo.gl/test123",
+        "open_time": "06:30",
+        "close_time": "14:00"
     });
 
     let (status, created) = send_json(&app, Method::POST, "/api/dishes", Some(payload)).await;
     assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["open_time"], "06:30");
+    assert_eq!(created["close_time"], "14:00");
     let id = created["id"].as_str().unwrap().to_string();
 
     let (status, fetched) = send_json(&app, Method::GET, &format!("/api/dishes/{id}"), None).await;

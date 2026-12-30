@@ -20,7 +20,7 @@ import {
   validateDishForm,
   validateImageFile,
 } from '../utils/dishValidation.ts';
-import { MEAL_OPTIONS, TAG_LABELS } from '../utils/format.ts';
+import { deriveMealTimesFromHours, MEAL_OPTIONS, TAG_LABELS } from '../utils/format.ts';
 import { DishImage } from './DishImage.tsx';
 
 interface DishFormProps {
@@ -122,7 +122,15 @@ export function DishForm({
     }));
   };
 
+  const derivedMeals =
+    draft.openTime.trim() !== '' && draft.closeTime.trim() !== ''
+      ? deriveMealTimesFromHours(draft.openTime, draft.closeTime)
+      : [];
+  const hasAutoMeals = derivedMeals.length > 0;
+  const activeMeals = hasAutoMeals ? derivedMeals : draft.mealTimes;
+
   const toggleMeal = (meal: MealTime) => {
+    if (hasAutoMeals) return;
     clearError('mealTimes');
     setDraft((prev) => ({
       ...prev,
@@ -130,6 +138,21 @@ export function DishForm({
         ? prev.mealTimes.filter((m) => m !== meal)
         : [...prev.mealTimes, meal],
     }));
+  };
+
+  const handleTimeChange = (field: 'openTime' | 'closeTime', value: string) => {
+    clearError('openingHours');
+    clearError('mealTimes');
+    setDraft((prev) => {
+      const next = { ...prev, [field]: value };
+      if (next.openTime.trim() !== '' && next.closeTime.trim() !== '') {
+        const auto = deriveMealTimesFromHours(next.openTime, next.closeTime);
+        if (auto.length > 0) {
+          next.mealTimes = auto;
+        }
+      }
+      return next;
+    });
   };
 
   const handleKindChange = (kind: DishKind) => {
@@ -176,6 +199,7 @@ export function DishForm({
         ['kind', 'dish-kind-food'],
         ['price', 'dish-price-min'],
         ['tags', 'dish-tag-hen-ho'],
+        ['openingHours', 'dish-open-time'],
         ['mealTimes', 'dish-meal-morning'],
         ['hasSeafood', 'dish-seafood-yes'],
         ['isSpicy', 'dish-spicy-yes'],
@@ -355,24 +379,98 @@ export function DishForm({
         </fieldset>
 
         <fieldset className="form-group">
+          <legend className="form-label">Khung giờ mở – đóng cửa (tùy chọn)</legend>
+          <span className="field-hint">
+            Nhập giờ mở/đóng cửa để hệ thống tự lọc chính xác khi quay món (hỗ trợ cả quán mở qua
+            đêm, vd 18:00 đến 02:00).
+          </span>
+          <div className="time-inputs">
+            <div className="price-field">
+              <label htmlFor="dish-open-time">Giờ mở cửa</label>
+              <input
+                id="dish-open-time"
+                name="open_time"
+                type="time"
+                value={draft.openTime}
+                aria-invalid={Boolean(errors.openingHours)}
+                aria-describedby={errors.openingHours ? 'dish-hours-error' : undefined}
+                onChange={(e) => handleTimeChange('openTime', e.target.value)}
+              />
+            </div>
+            <div className="price-field">
+              <label htmlFor="dish-close-time">Giờ đóng cửa</label>
+              <input
+                id="dish-close-time"
+                name="close_time"
+                type="time"
+                value={draft.closeTime}
+                aria-invalid={Boolean(errors.openingHours)}
+                aria-describedby={errors.openingHours ? 'dish-hours-error' : undefined}
+                onChange={(e) => handleTimeChange('closeTime', e.target.value)}
+              />
+            </div>
+          </div>
+          {(draft.openTime !== '' || draft.closeTime !== '') && (
+            <div className="hours-meta-row">
+              {hasAutoMeals && (
+                <span className="field-hint">
+                  Tự khớp khung giờ:{' '}
+                  <strong>
+                    {MEAL_OPTIONS.filter((o) => derivedMeals.includes(o.value))
+                      .map((o) => o.label)
+                      .join(', ')}
+                  </strong>
+                </span>
+              )}
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => {
+                  clearError('openingHours');
+                  setDraft((prev) => ({ ...prev, openTime: '', closeTime: '' }));
+                }}
+              >
+                Xóa giờ
+              </button>
+            </div>
+          )}
+          {errors.openingHours && (
+            <p id="dish-hours-error" className="field-error" role="alert">
+              {errors.openingHours}
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset className="form-group">
           <legend className="form-label">
-            Buổi (chọn ít nhất 1) <span className="req" aria-hidden="true">*</span>
+            Khung giờ / Buổi {!hasAutoMeals && <span className="req" aria-hidden="true">*</span>}
           </legend>
-          <div className="avoid-row">
+          {hasAutoMeals && (
+            <span className="field-hint">
+              Đang tự đồng bộ theo giờ mở – đóng cửa phía trên (bấm &ldquo;Xóa giờ&rdquo; nếu muốn
+              chọn buổi thủ công).
+            </span>
+          )}
+          <div className="meal-grid">
             {MEAL_OPTIONS.map((opt) => {
-              const checked = draft.mealTimes.includes(opt.value);
+              const checked = activeMeals.includes(opt.value);
               return (
                 <label
                   key={opt.value}
-                  className={`avoid-chip ${checked ? 'is-checked' : ''}`}
+                  className={`meal-card meal-card--check ${checked ? 'is-active' : ''} ${
+                    hasAutoMeals ? 'is-locked' : ''
+                  }`}
                 >
                   <input
                     id={`dish-meal-${opt.value}`}
                     type="checkbox"
+                    className="visually-hidden"
                     checked={checked}
+                    disabled={hasAutoMeals}
                     onChange={() => toggleMeal(opt.value)}
                   />
-                  <span>{opt.label}</span>
+                  <span className="meal-card__hours">{opt.hours}</span>
+                  <span className="meal-card__label">{opt.label}</span>
                 </label>
               );
             })}

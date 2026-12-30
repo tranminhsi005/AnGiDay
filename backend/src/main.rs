@@ -76,6 +76,10 @@ async fn cmd_serve() -> Result<(), String> {
         .await
         .map_err(|e| format!("Không thể kết nối database: {e}"))?;
 
+    db::run_migrations(&pool)
+        .await
+        .map_err(|e| format!("Chạy migration thất bại: {e}"))?;
+
     let state = AppState::new(
         pool,
         StorageConfig {

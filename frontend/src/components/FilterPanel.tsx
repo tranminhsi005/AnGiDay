@@ -182,20 +182,20 @@ export function FilterPanel({
         </fieldset>
 
         <fieldset className="filter-group">
-          <legend className="filter-legend">Buổi</legend>
-          <div className="chip-row">
+          <legend className="filter-legend">Khung giờ (Buổi)</legend>
+          <div className="meal-grid">
             {MEAL_OPTIONS.map((opt) => {
               const active = filters.meal === opt.value;
               return (
                 <button
                   key={opt.value}
                   type="button"
-                  className={`chip ${active ? 'is-active' : ''}`}
+                  className={`meal-card ${active ? 'is-active' : ''}`}
                   aria-pressed={active}
                   onClick={() => onChangeMeal(active ? null : opt.value)}
                 >
-                  <span>{opt.label}</span>
-                  <span className="chip__sub">{opt.hours}</span>
+                  <span className="meal-card__hours">{opt.hours}</span>
+                  <span className="meal-card__label">{opt.label}</span>
                 </button>
               );
             })}

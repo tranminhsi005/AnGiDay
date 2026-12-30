@@ -9,11 +9,39 @@ export const MODE_OPTIONS: ReadonlyArray<{ value: SpinMode; label: string }> = [
 ];
 
 export const MEAL_OPTIONS: ReadonlyArray<{ value: MealTime; label: string; hours: string }> = [
-  { value: 'morning', label: 'Sáng', hours: '05–10h' },
-  { value: 'noon', label: 'Trưa', hours: '11–15h' },
-  { value: 'evening', label: 'Tối', hours: '16–21h' },
-  { value: 'late', label: 'Khuya', hours: '22–04h' },
+  { value: 'morning', label: 'Sáng', hours: '05:00 – 10:59' },
+  { value: 'noon', label: 'Trưa', hours: '11:00 – 15:59' },
+  { value: 'evening', label: 'Tối', hours: '16:00 – 21:59' },
+  { value: 'late', label: 'Khuya', hours: '22:00 – 04:59' },
 ];
+
+export function parseHhmmMinutes(raw: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(raw.trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+/** Tính các khung giờ giao với giờ mở–đóng cửa (khớp logic backend, hỗ trợ qua đêm). */
+export function deriveMealTimesFromHours(openTime: string, closeTime: string): MealTime[] {
+  const openMin = parseHhmmMinutes(openTime);
+  const closeMin = parseHhmmMinutes(closeTime);
+  if (openMin === null || closeMin === null || openMin === closeMin) return [];
+
+  const overlaps = (start: number, end: number) =>
+    openMin < closeMin
+      ? openMin < end && closeMin > start
+      : openMin < end || closeMin > start;
+
+  const meals: MealTime[] = [];
+  if (overlaps(300, 660)) meals.push('morning');
+  if (overlaps(660, 960)) meals.push('noon');
+  if (overlaps(960, 1320)) meals.push('evening');
+  if (openMin > closeMin || openMin < 300 || closeMin > 1320) meals.push('late');
+  return meals;
+}
 
 export const PRICE_PRESETS: ReadonlyArray<{ label: string; min: string; max: string }> = [
   { label: 'Tất cả', min: '', max: '' },

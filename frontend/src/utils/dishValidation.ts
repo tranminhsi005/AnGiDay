@@ -4,6 +4,7 @@ import type {
   DishFormErrors,
   DishMutationPayload,
 } from '../types.ts';
+import { deriveMealTimesFromHours, parseHhmmMinutes } from './format.ts';
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_DISH_PRICE = 100_000_000;
@@ -26,6 +27,8 @@ export function emptyDishFormDraft(): DishFormDraft {
     isSoup: null,
     imageUrl: null,
     mapsUrl: '',
+    openTime: '',
+    closeTime: '',
   };
 }
 
@@ -43,6 +46,8 @@ export function dishToFormDraft(dish: Dish): DishFormDraft {
     isSoup: dish.kind === 'drink' ? false : dish.is_soup,
     imageUrl: dish.image_url,
     mapsUrl: dish.maps_url ?? '',
+    openTime: dish.open_time ?? '',
+    closeTime: dish.close_time ?? '',
   };
 }
 
@@ -138,8 +143,28 @@ export function validateDishForm(draft: DishFormDraft): DishFormErrors {
     errors.tags = 'Vui lòng chọn ít nhất 1 dịp.';
   }
 
-  if (draft.mealTimes.length === 0) {
-    errors.mealTimes = 'Vui lòng chọn ít nhất 1 buổi.';
+  const openRaw = draft.openTime.trim();
+  const closeRaw = draft.closeTime.trim();
+  let hasValidHours = false;
+  if (openRaw !== '' || closeRaw !== '') {
+    if (openRaw === '' || closeRaw === '') {
+      errors.openingHours = 'Vui lòng nhập đủ cả giờ mở cửa và giờ đóng cửa.';
+    } else {
+      const openMin = parseHhmmMinutes(openRaw);
+      const closeMin = parseHhmmMinutes(closeRaw);
+      if (openMin === null || closeMin === null) {
+        errors.openingHours = 'Giờ phải theo định dạng HH:MM (ví dụ 07:30).';
+      } else if (openMin === closeMin) {
+        errors.openingHours =
+          'Giờ mở cửa và giờ đóng cửa không được trùng nhau (mở cả ngày hãy chọn 00:00 đến 23:59).';
+      } else {
+        hasValidHours = true;
+      }
+    }
+  }
+
+  if (!hasValidHours && draft.mealTimes.length === 0) {
+    errors.mealTimes = 'Vui lòng chọn ít nhất 1 khung giờ (hoặc nhập giờ mở/đóng cửa).';
   }
 
   if (draft.hasSeafood === null) {
@@ -168,18 +193,26 @@ export function validateDishForm(draft: DishFormDraft): DishFormErrors {
 
 export function buildDishPayload(draft: DishFormDraft): DishMutationPayload {
   const maps = draft.mapsUrl.trim();
+  const openRaw = draft.openTime.trim();
+  const closeRaw = draft.closeTime.trim();
+  const derivedMeals =
+    openRaw !== '' && closeRaw !== '' ? deriveMealTimesFromHours(openRaw, closeRaw) : [];
+  const hasHours = derivedMeals.length > 0;
+
   return {
     name: draft.name.trim(),
     kind: draft.kind,
     price_min: Number(draft.priceMin.trim()),
     price_max: Number(draft.priceMax.trim()),
     tags: [...new Set(draft.tags)],
-    meal_times: [...new Set(draft.mealTimes)],
+    meal_times: hasHours ? derivedMeals : [...new Set(draft.mealTimes)],
     has_seafood: draft.hasSeafood === true,
     is_spicy: draft.isSpicy === true,
     is_vegetarian: draft.isVegetarian === true,
     is_soup: draft.kind === 'drink' ? false : draft.isSoup === true,
     image_url: draft.imageUrl ? draft.imageUrl.trim() : null,
     maps_url: maps === '' ? null : maps,
+    open_time: hasHours ? openRaw : null,
+    close_time: hasHours ? closeRaw : null,
   };
 }

@@ -450,3 +450,57 @@ async fn spin_weights_favor_soup_in_rain_and_deprioritize_skipped() {
         "Món bị bỏ qua phải ra ít hơn rõ rệt: skipped={skipped_hits}, normal={normal_hits}"
     );
 }
+
+#[tokio::test]
+#[ignore = "Cần TEST_DATABASE_URL trỏ Postgres local (không dùng Supabase)"]
+async fn spin_filters_by_opening_hours_overlap() {
+    let (pool, app) = setup_test_app().await;
+
+    let lunch_id = insert_dish(
+        &pool,
+        "Cơm trưa 10h30-14h",
+        "food",
+        40_000,
+        55_000,
+        &["morning", "noon"],
+        &["an-no"],
+        false,
+        false,
+        false,
+        false,
+        false,
+    )
+    .await;
+    sqlx::query("UPDATE dishes SET open_time = 630, close_time = 840 WHERE id = $1")
+        .bind(lunch_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let night_id = insert_dish(
+        &pool,
+        "Lẩu đêm 18h-02h",
+        "food",
+        120_000,
+        200_000,
+        &["evening", "late"],
+        &["an-no"],
+        false,
+        false,
+        false,
+        true,
+        false,
+    )
+    .await;
+    sqlx::query("UPDATE dishes SET open_time = 1080, close_time = 120 WHERE id = $1")
+        .bind(night_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (_status, noon_json) = get_json(&app, "/api/spin?mode=food&meal=noon").await;
+    assert_eq!(noon_json["food"]["id"], lunch_id.to_string());
+
+    let (_status, late_json) = get_json(&app, "/api/spin?mode=food&meal=late").await;
+    assert_eq!(late_json["food"]["id"], night_id.to_string());
+}

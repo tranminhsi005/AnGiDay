@@ -1565,3 +1565,154 @@ input {
   color: rgba(255, 255, 255, 0.78);
   background: rgba(15, 12, 10, 0.72);
 }
+
+/* === Meal time frames (hours on top) & opening hours inputs === */
+.meal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@media (min-width: 560px) {
+  .meal-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.meal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-block-size: 58px;
+  padding: 0.5rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-chip);
+  color: var(--text-primary);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.meal-card__hours {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.meal-card__label {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.meal-card.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.meal-card.is-active .meal-card__hours {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.meal-card--check:has(input:focus-visible) {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.meal-card.is-locked {
+  cursor: default;
+  opacity: 0.88;
+}
+
+.time-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.form-group input[type='time'] {
+  width: 100%;
+  min-block-size: 46px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  font: inherit;
+  font-size: max(1rem, 1em);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hours-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.trait-chip--hours {
+  background: #f3ece1;
+  color: #44382f;
+  font-variant-numeric: tabular-nums;
+}
+
+.hours-text {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.manage-count-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* === Numbered Pagination === */
+.pagination__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.pagination__num {
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.pagination__num:hover:not(.is-active) {
+  background: var(--bg-subtle);
+}
+
+.pagination__num.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.pagination__ellipsis {
+  padding-inline: 0.25rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}

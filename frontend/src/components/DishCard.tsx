@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import {
   ArrowClockwiseIcon,
   BowlSteamIcon,
+  ClockIcon,
   CoffeeIcon,
   DropIcon,
   EyeSlashIcon,
@@ -38,6 +39,14 @@ export function DishCard({
   const hasValidMapsUrl = isSafeHttpsUrl(dish.maps_url);
 
   const traits: Array<{ key: string; label: string; icon: typeof LeafIcon; tone: string }> = [];
+  if (dish.open_time && dish.close_time) {
+    traits.push({
+      key: 'hours',
+      label: `Mở ${dish.open_time} – ${dish.close_time}`,
+      icon: ClockIcon,
+      tone: 'hours',
+    });
+  }
   if (dish.is_soup) {
     traits.push({ key: 'soup', label: 'Có nước', icon: DropIcon, tone: 'soup' });
   }

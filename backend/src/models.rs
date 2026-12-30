@@ -62,6 +62,38 @@ impl MealTime {
     }
 }
 
+pub fn format_minutes_hhmm(mins: i16) -> String {
+    let h = mins.div_euclid(60);
+    let m = mins.rem_euclid(60);
+    format!("{h:02}:{m:02}")
+}
+
+/// Tính danh sách buổi giao với khung giờ mở–đóng cửa (hỗ trợ cả quán mở qua đêm).
+pub fn meal_times_from_opening_hours(open_min: i16, close_min: i16) -> Vec<MealTime> {
+    let mut meals = Vec::new();
+    let overlaps = |start: i16, end: i16| -> bool {
+        if open_min < close_min {
+            open_min < end && close_min > start
+        } else {
+            open_min < end || close_min > start
+        }
+    };
+
+    if overlaps(300, 660) {
+        meals.push(MealTime::Morning);
+    }
+    if overlaps(660, 960) {
+        meals.push(MealTime::Noon);
+    }
+    if overlaps(960, 1320) {
+        meals.push(MealTime::Evening);
+    }
+    if open_min > close_min || open_min < 300 || close_min > 1320 {
+        meals.push(MealTime::Late);
+    }
+    meals
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Tag {
     pub id: Uuid,
@@ -84,6 +116,8 @@ pub struct Dish {
     pub is_soup: bool,
     pub image_url: Option<String>,
     pub maps_url: Option<String>,
+    pub open_time: Option<String>,
+    pub close_time: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -104,6 +138,8 @@ pub struct DishRow {
     pub is_soup: bool,
     pub image_url: Option<String>,
     pub maps_url: Option<String>,
+    pub open_time: Option<i16>,
+    pub close_time: Option<i16>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -138,6 +174,8 @@ impl DishRow {
             is_soup: self.is_soup,
             image_url: self.image_url,
             maps_url: self.maps_url,
+            open_time: self.open_time.map(format_minutes_hhmm),
+            close_time: self.close_time.map(format_minutes_hhmm),
             created_at: self.created_at,
             updated_at: self.updated_at,
         })

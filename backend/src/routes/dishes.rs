@@ -15,7 +15,7 @@ use crate::routes::AppState;
 use crate::validation::{validate_dish_payload, DishPayload};
 
 const DEFAULT_PAGE: i64 = 1;
-const DEFAULT_LIMIT: i64 = 20;
+const DEFAULT_LIMIT: i64 = 10;
 const MAX_LIMIT: i64 = 100;
 
 const SELECT_DISH_COLS: &str =
@@ -24,7 +24,7 @@ const SELECT_DISH_COLS: &str =
                FROM dish_tags dt JOIN tags t ON t.id = dt.tag_id \
                WHERE dt.dish_id = d.id), ARRAY[]::TEXT[]) AS tags, \
      d.has_seafood, d.is_spicy, d.is_vegetarian, d.is_soup, \
-     d.image_url, d.maps_url, d.created_at, d.updated_at";
+     d.image_url, d.maps_url, d.open_time, d.close_time, d.created_at, d.updated_at";
 
 #[derive(Debug, Serialize)]
 pub struct DishListResponse {
@@ -225,8 +225,8 @@ pub async fn create_dish(
 
     let (id,): (Uuid,) = sqlx::query_as(
         "INSERT INTO dishes (name, kind, price_min, price_max, meal_times, \
-         has_seafood, is_spicy, is_vegetarian, is_soup, image_url, maps_url) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+         has_seafood, is_spicy, is_vegetarian, is_soup, image_url, maps_url, open_time, close_time) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
          RETURNING id",
     )
     .bind(&dish.name)
@@ -240,6 +240,8 @@ pub async fn create_dish(
     .bind(dish.is_soup)
     .bind(dish.image_url.as_deref())
     .bind(dish.maps_url.as_deref())
+    .bind(dish.open_time)
+    .bind(dish.close_time)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -274,8 +276,8 @@ pub async fn update_dish(
     let updated_rows = sqlx::query(
         "UPDATE dishes SET name = $1, kind = $2, price_min = $3, price_max = $4, \
          meal_times = $5, has_seafood = $6, is_spicy = $7, is_vegetarian = $8, \
-         is_soup = $9, image_url = $10, maps_url = $11 \
-         WHERE id = $12 AND deleted_at IS NULL",
+         is_soup = $9, image_url = $10, maps_url = $11, open_time = $12, close_time = $13 \
+         WHERE id = $14 AND deleted_at IS NULL",
     )
     .bind(&dish.name)
     .bind(dish.kind.as_str())
@@ -288,6 +290,8 @@ pub async fn update_dish(
     .bind(dish.is_soup)
     .bind(dish.image_url.as_deref())
     .bind(dish.maps_url.as_deref())
+    .bind(dish.open_time)
+    .bind(dish.close_time)
     .bind(id)
     .execute(&mut *tx)
     .await?

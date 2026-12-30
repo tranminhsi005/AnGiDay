@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CaretLeftIcon,
   CaretRightIcon,
@@ -29,8 +29,9 @@ import type {
 } from '../types.ts';
 import { dishToFormDraft, emptyDishFormDraft } from '../utils/dishValidation.ts';
 import { formatVndRange, TAG_LABELS } from '../utils/format.ts';
+import { buildPaginationItems } from '../utils/pagination.ts';
 
-const PAGE_LIMIT = 12;
+const PAGE_LIMIT = 10;
 
 type ViewState =
   | { kind: 'list' }
@@ -58,6 +59,12 @@ export function ManageDishesPage() {
   const [deleteTarget, setDeleteTarget] = useState<Dish | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const listTopRef = useRef<HTMLDivElement | null>(null);
+
+  const goToPage = (nextPage: number) => {
+    setPage(nextPage);
+    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -325,9 +332,21 @@ export function ManageDishesPage() {
 
         {!listError && !listLoading && listData && listData.items.length > 0 && (
           <>
-            <p className="manage-count">
-              Tìm thấy <strong>{listData.total}</strong> món
-            </p>
+            <div ref={listTopRef} className="manage-count-row">
+              <p className="manage-count">
+                Hiển thị{' '}
+                <strong>
+                  {(listData.page - 1) * listData.limit + 1}–
+                  {Math.min(listData.page * listData.limit, listData.total)}
+                </strong>{' '}
+                / <strong>{listData.total}</strong> món
+              </p>
+              {listData.total_pages > 1 && (
+                <span className="manage-count">
+                  Trang {listData.page} / {listData.total_pages}
+                </span>
+              )}
+            </div>
 
             <ul className="manage-list">
               {listData.items.map((dish) => (
@@ -350,6 +369,14 @@ export function ManageDishesPage() {
                       <strong className="price-text">
                         {formatVndRange(dish.price_min, dish.price_max)}
                       </strong>
+                      {dish.open_time && dish.close_time && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="hours-text">
+                            {dish.open_time}–{dish.close_time}
+                          </span>
+                        </>
+                      )}
                     </p>
                     <p className="manage-item__tags">
                       {dish.tags.map((slug) => TAG_LABELS[slug] ?? slug).join(', ')}
@@ -395,21 +422,40 @@ export function ManageDishesPage() {
               <nav className="pagination" aria-label="Phân trang danh sách món">
                 <button
                   type="button"
-                  className="btn btn--secondary"
+                  className="btn btn--secondary btn--compact"
                   disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
+                  onClick={() => goToPage(page - 1)}
                 >
                   <CaretLeftIcon size={16} weight="bold" aria-hidden="true" />
                   <span>Trước</span>
                 </button>
-                <span className="pagination__status">
-                  Trang {listData.page} / {listData.total_pages}
-                </span>
+
+                <div className="pagination__pages">
+                  {buildPaginationItems(listData.page, listData.total_pages).map((item, idx) =>
+                    item === 'ellipsis' ? (
+                      <span key={`e-${idx}`} className="pagination__ellipsis" aria-hidden="true">
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        className={`pagination__num ${item === listData.page ? 'is-active' : ''}`}
+                        aria-current={item === listData.page ? 'page' : undefined}
+                        aria-label={`Trang ${item}`}
+                        onClick={() => goToPage(item)}
+                      >
+                        {item}
+                      </button>
+                    ),
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  className="btn btn--secondary"
+                  className="btn btn--secondary btn--compact"
                   disabled={page >= listData.total_pages}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => goToPage(page + 1)}
                 >
                   <span>Sau</span>
                   <CaretRightIcon size={16} weight="bold" aria-hidden="true" />

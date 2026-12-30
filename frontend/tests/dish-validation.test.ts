@@ -82,6 +82,24 @@ test('validateDishForm requires explicit Yes/No and forbids vegetarian + seafood
   const drinkDraft = { ...validDraft(), kind: 'drink' as const, isSoup: null };
   assert.deepEqual(validateDishForm(drinkDraft), {});
   assert.equal(buildDishPayload(drinkDraft).is_soup, false);
+
+  const halfHours = { ...validDraft(), openTime: '08:00', closeTime: '' };
+  assert.ok(validateDishForm(halfHours).openingHours);
+
+  const equalHours = { ...validDraft(), openTime: '08:00', closeTime: '08:00' };
+  assert.ok(validateDishForm(equalHours).openingHours);
+
+  const withHours = {
+    ...validDraft(),
+    mealTimes: [],
+    openTime: '10:30',
+    closeTime: '14:00',
+  };
+  assert.deepEqual(validateDishForm(withHours), {});
+  const hoursPayload = buildDishPayload(withHours);
+  assert.equal(hoursPayload.open_time, '10:30');
+  assert.equal(hoursPayload.close_time, '14:00');
+  assert.deepEqual(hoursPayload.meal_times, ['morning', 'noon']);
 });
 
 test('buildDishPayload trims name, deduplicates tags, and normalizes optional URLs', () => {
@@ -90,4 +108,6 @@ test('buildDishPayload trims name, deduplicates tags, and normalizes optional UR
   assert.deepEqual(payload.tags, ['an-no']);
   assert.equal(payload.maps_url, null);
   assert.equal(payload.image_url, null);
+  assert.equal(payload.open_time, null);
+  assert.equal(payload.close_time, null);
 });

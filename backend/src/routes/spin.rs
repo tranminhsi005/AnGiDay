@@ -388,10 +388,34 @@ fn push_common_filters(qb: &mut QueryBuilder<'_, Postgres>, params: &SpinParams)
     }
 
     if let Some(meal) = params.meal {
-        // Dùng toán tử @> để tận dụng GIN index trên meal_times.
-        qb.push(" AND d.meal_times @> ARRAY[");
+        // Món có giờ mở/đóng cửa thì lọc theo giao khoảng giờ; món chưa có giờ thì fallback meal_times (tận dụng GIN index).
+        qb.push(" AND ((d.open_time IS NOT NULL AND d.close_time IS NOT NULL AND ");
+        match meal {
+            MealTime::Morning => {
+                qb.push(
+                    "((d.open_time < d.close_time AND d.open_time < 660 AND d.close_time > 300) \
+                      OR (d.open_time > d.close_time AND (d.open_time < 660 OR d.close_time > 300)))",
+                );
+            }
+            MealTime::Noon => {
+                qb.push(
+                    "((d.open_time < d.close_time AND d.open_time < 960 AND d.close_time > 660) \
+                      OR (d.open_time > d.close_time AND (d.open_time < 960 OR d.close_time > 660)))",
+                );
+            }
+            MealTime::Evening => {
+                qb.push(
+                    "((d.open_time < d.close_time AND d.open_time < 1320 AND d.close_time > 960) \
+                      OR (d.open_time > d.close_time AND (d.open_time < 1320 OR d.close_time > 960)))",
+                );
+            }
+            MealTime::Late => {
+                qb.push("(d.open_time > d.close_time OR d.open_time < 300 OR d.close_time > 1320)");
+            }
+        }
+        qb.push(") OR (d.open_time IS NULL AND d.close_time IS NULL AND d.meal_times @> ARRAY[");
         qb.push_bind(meal.as_str());
-        qb.push("]::TEXT[]");
+        qb.push("]::TEXT[]))");
     }
 
     if params.no_seafood {
@@ -420,7 +444,7 @@ fn push_dish_select_cols(qb: &mut QueryBuilder<'_, Postgres>) {
                    FROM dish_tags dt JOIN tags t ON t.id = dt.tag_id \
                    WHERE dt.dish_id = d.id), ARRAY[]::TEXT[]) AS tags, \
          d.has_seafood, d.is_spicy, d.is_vegetarian, d.is_soup, \
-         d.image_url, d.maps_url, d.created_at, d.updated_at",
+         d.image_url, d.maps_url, d.open_time, d.close_time, d.created_at, d.updated_at",
     );
 }
 

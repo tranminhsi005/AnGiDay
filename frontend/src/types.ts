@@ -28,6 +28,8 @@ export interface Dish {
   is_soup: boolean;
   image_url: string | null;
   maps_url: string | null;
+  open_time: string | null;
+  close_time: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -61,6 +63,8 @@ export interface DishMutationPayload {
   is_soup: boolean;
   image_url: string | null;
   maps_url: string | null;
+  open_time: string | null;
+  close_time: string | null;
 }
 
 export interface DishFormDraft {
@@ -76,6 +80,8 @@ export interface DishFormDraft {
   isSoup: boolean | null;
   imageUrl: string | null;
   mapsUrl: string;
+  openTime: string;
+  closeTime: string;
 }
 
 export type DishFormErrors = Partial<
@@ -85,6 +91,7 @@ export type DishFormErrors = Partial<
     | 'price'
     | 'tags'
     | 'mealTimes'
+    | 'openingHours'
     | 'hasSeafood'
     | 'isSpicy'
     | 'isVegetarian'
