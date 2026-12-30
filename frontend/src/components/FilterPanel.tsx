@@ -16,7 +16,8 @@ interface FilterPanelProps {
   rainAutoDetected: boolean;
   isBusy: boolean;
   onChangeMode: (mode: SpinMode) => void;
-  onChangeTag: (tag: string | null) => void;
+  onToggleTag: (slug: string) => void;
+  onClearTags: () => void;
   onChangePrice: (minPrice: string, maxPrice: string) => void;
   onChangeMeal: (meal: MealTime | null) => void;
   onToggleRain: () => void;
@@ -34,7 +35,8 @@ export function FilterPanel({
   rainAutoDetected,
   isBusy,
   onChangeMode,
-  onChangeTag,
+  onToggleTag,
+  onClearTags,
   onChangePrice,
   onChangeMeal,
   onToggleRain,
@@ -81,7 +83,9 @@ export function FilterPanel({
         </fieldset>
 
         <fieldset className="filter-group">
-          <legend className="filter-legend">Dịp</legend>
+          <legend className="filter-legend">
+            Dịp <span className="filter-legend__hint">(chọn được nhiều)</span>
+          </legend>
           {tagsLoading ? (
             <div className="chip-row" aria-busy="true" aria-label="Đang tải danh sách dịp">
               {[1, 2, 3, 4].map((n) => (
@@ -92,21 +96,21 @@ export function FilterPanel({
             <div className="chip-row">
               <button
                 type="button"
-                className={`chip ${filters.tag === null ? 'is-active' : ''}`}
-                aria-pressed={filters.tag === null}
-                onClick={() => onChangeTag(null)}
+                className={`chip ${filters.tags.length === 0 ? 'is-active' : ''}`}
+                aria-pressed={filters.tags.length === 0}
+                onClick={onClearTags}
               >
                 Tất cả
               </button>
               {displayTags.map((tag) => {
-                const active = filters.tag === tag.slug;
+                const active = filters.tags.includes(tag.slug);
                 return (
                   <button
                     key={tag.slug}
                     type="button"
                     className={`chip ${active ? 'is-active' : ''}`}
                     aria-pressed={active}
-                    onClick={() => onChangeTag(tag.slug)}
+                    onClick={() => onToggleTag(tag.slug)}
                   >
                     {tag.name}
                   </button>

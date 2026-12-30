@@ -10,7 +10,7 @@ import {
   isSafeHttpsUrl,
   validatePriceRange,
 } from '../src/utils/format.ts';
-import { buildSpinSearchParams } from '../src/utils/spinQuery.ts';
+import { buildSpinSearchParams, toggleTagSelection } from '../src/utils/spinQuery.ts';
 
 test('getCurrentMealTime maps exact boundary hours according to spec', () => {
   const at = (h: number, m: number) => new Date(2026, 0, 1, h, m, 0);
@@ -78,10 +78,17 @@ test('isSafeHttpsUrl only permits https URLs', () => {
   assert.equal(isSafeHttpsUrl(null), false);
 });
 
-test('buildSpinSearchParams serializes combo, filters, reroll and skipped list', () => {
+test('toggleTagSelection adds, removes, and preserves order', () => {
+  assert.deepEqual(toggleTagSelection([], 'hen-ho'), ['hen-ho']);
+  assert.deepEqual(toggleTagSelection(['hen-ho'], 'an-vat'), ['hen-ho', 'an-vat']);
+  assert.deepEqual(toggleTagSelection(['hen-ho', 'an-vat'], 'hen-ho'), ['an-vat']);
+  assert.deepEqual(toggleTagSelection(['hen-ho'], '   '), ['hen-ho']);
+});
+
+test('buildSpinSearchParams serializes combo, multi-tags, filters, reroll and skipped list', () => {
   const qs = buildSpinSearchParams({
     mode: 'combo',
-    tag: 'an-no',
+    tags: ['hen-ho', 'an-vat', 'hen-ho'],
     min: 50000,
     max: 120000,
     meal: 'noon',
@@ -94,7 +101,8 @@ test('buildSpinSearchParams serializes combo, filters, reroll and skipped list',
   });
 
   assert.equal(qs.get('mode'), 'combo');
-  assert.equal(qs.get('tag'), 'an-no');
+  assert.equal(qs.get('tags'), 'hen-ho,an-vat');
+  assert.equal(qs.get('tag'), null);
   assert.equal(qs.get('min'), '50000');
   assert.equal(qs.get('max'), '120000');
   assert.equal(qs.get('meal'), 'noon');
@@ -109,7 +117,7 @@ test('buildSpinSearchParams serializes combo, filters, reroll and skipped list',
 
   const minimal = buildSpinSearchParams({
     mode: 'food',
-    tag: null,
+    tags: [],
     meal: null,
     rain: false,
     avoid: { noSeafood: false, noSpicy: false, vegetarian: false },

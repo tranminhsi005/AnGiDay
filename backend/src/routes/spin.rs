@@ -10,8 +10,8 @@ use crate::auth::OptionalUser;
 use crate::error::AppError;
 use crate::models::{
     Dish, DishKind, DishRow, MealTime, RerollTarget, SpinMode, SpinResponse, SpinStatus,
-    VALID_TAG_SLUGS,
 };
+use crate::routes::dishes::parse_tags_param;
 use crate::routes::AppState;
 
 const MAX_SKIPPED_IDS: usize = 100;
@@ -20,7 +20,7 @@ const MAX_PRICE_BOUND: i64 = 200_000_000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpinParams {
     pub mode: SpinMode,
-    pub tag: Option<String>,
+    pub tags: Vec<String>,
     pub min: Option<i64>,
     pub max: Option<i64>,
     pub meal: Option<MealTime>,
@@ -42,15 +42,7 @@ impl SpinParams {
                 .ok_or_else(|| AppError::bad_request("Chế độ quay không hợp lệ (food, drink, combo)."))?,
         };
 
-        let tag = match get_non_empty(map, "tag") {
-            None => None,
-            Some(raw) => {
-                if !VALID_TAG_SLUGS.contains(&raw) {
-                    return Err(AppError::bad_request("Dịp không hợp lệ."));
-                }
-                Some(raw.to_string())
-            }
-        };
+        let tags = parse_tags_param(map)?;
 
         let min = match get_non_empty(map, "min") {
             None => None,
@@ -144,7 +136,7 @@ impl SpinParams {
 
         Ok(Self {
             mode,
-            tag,
+            tags,
             min,
             max,
             meal,
@@ -409,13 +401,13 @@ fn push_common_filters(
         qb.push(" AND ub.dish_id = d.id)");
     }
 
-    if let Some(tag) = &params.tag {
+    if !params.tags.is_empty() {
         qb.push(
             " AND EXISTS (SELECT 1 FROM dish_tags dt JOIN tags t ON t.id = dt.tag_id \
-              WHERE dt.dish_id = d.id AND t.slug = ",
+              WHERE dt.dish_id = d.id AND t.slug = ANY(",
         );
-        qb.push_bind(tag.clone());
-        qb.push(")");
+        qb.push_bind(params.tags.clone());
+        qb.push("::TEXT[]))");
     }
 
     if let Some(meal) = params.meal {
@@ -630,7 +622,7 @@ mod tests {
     fn parse_defaults_to_combo_with_no_filters() {
         let params = SpinParams::from_query_map(&query(&[])).unwrap();
         assert_eq!(params.mode, SpinMode::Combo);
-        assert_eq!(params.tag, None);
+        assert!(params.tags.is_empty());
         assert_eq!(params.min, None);
         assert_eq!(params.max, None);
         assert_eq!(params.meal, None);
@@ -655,12 +647,23 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(params.mode, SpinMode::Combo);
-        assert_eq!(params.tag, None);
+        assert!(params.tags.is_empty());
         assert_eq!(params.min, None);
         assert_eq!(params.max, None);
         assert_eq!(params.meal, None);
         assert!(params.skipped.is_empty());
         assert_eq!(params.reroll, None);
+    }
+
+    #[test]
+    fn parse_supports_multiple_tags_and_legacy_single_tag() {
+        let multi = SpinParams::from_query_map(&query(&[("tags", "hen-ho, an-vat, hen-ho")])).unwrap();
+        assert_eq!(multi.tags, vec!["hen-ho", "an-vat"]);
+
+        let legacy = SpinParams::from_query_map(&query(&[("tag", "an-no")])).unwrap();
+        assert_eq!(legacy.tags, vec!["an-no"]);
+
+        assert!(SpinParams::from_query_map(&query(&[("tags", "hen-ho,khac")])).is_err());
     }
 
     #[test]

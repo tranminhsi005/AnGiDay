@@ -37,6 +37,7 @@ import type {
 import { dishToFormDraft, emptyDishFormDraft } from '../utils/dishValidation.ts';
 import { formatVndRange, TAG_LABELS } from '../utils/format.ts';
 import { buildPaginationItems } from '../utils/pagination.ts';
+import { toggleTagSelection } from '../utils/spinQuery.ts';
 
 const PAGE_LIMIT = 10;
 
@@ -69,7 +70,7 @@ export function ManageDishesPage({
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<DishKind | ''>('');
-  const [tagFilter, setTagFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [page, setPage] = useState(1);
 
   const [listData, setListData] = useState<DishListResponse | null>(null);
@@ -146,7 +147,7 @@ export function ManageDishesPage({
     setListError(null);
 
     fetchDishes(
-      { q: appliedQuery, kind: kindFilter, tag: tagFilter, page, limit: PAGE_LIMIT },
+      { q: appliedQuery, kind: kindFilter, tags: tagFilter, page, limit: PAGE_LIMIT },
       controller.signal,
     )
       .then((data) => {
@@ -184,7 +185,7 @@ export function ManageDishesPage({
     setBlacklistError(null);
 
     fetchBlacklist(
-      { q: appliedQuery, kind: kindFilter, tag: tagFilter, page, limit: PAGE_LIMIT },
+      { q: appliedQuery, kind: kindFilter, tags: tagFilter, page, limit: PAGE_LIMIT },
       controller.signal,
     )
       .then((data) => {
@@ -453,46 +454,59 @@ export function ManageDishesPage({
                   </div>
                 </div>
 
-                <div className="filter-selects">
-                  <div className="form-group">
-                    <label htmlFor="manage-kind" className="form-label">
-                      Loại
-                    </label>
-                    <select
-                      id="manage-kind"
-                      value={kindFilter}
-                      onChange={(e) => {
-                        setKindFilter(e.target.value as DishKind | '');
-                        setPage(1);
-                      }}
-                    >
-                      <option value="">Tất cả</option>
-                      <option value="food">Món ăn</option>
-                      <option value="drink">Đồ uống</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="manage-tag" className="form-label">
-                      Dịp
-                    </label>
-                    <select
-                      id="manage-tag"
-                      value={tagFilter}
-                      onChange={(e) => {
-                        setTagFilter(e.target.value);
-                        setPage(1);
-                      }}
-                    >
-                      <option value="">Tất cả</option>
-                      {displayTags.map((t) => (
-                        <option key={t.slug} value={t.slug}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div className="form-group">
+                  <label htmlFor="manage-kind" className="form-label">
+                    Loại
+                  </label>
+                  <select
+                    id="manage-kind"
+                    value={kindFilter}
+                    onChange={(e) => {
+                      setKindFilter(e.target.value as DishKind | '');
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">Tất cả</option>
+                    <option value="food">Món ăn</option>
+                    <option value="drink">Đồ uống</option>
+                  </select>
                 </div>
+
+                <fieldset className="form-group">
+                  <legend className="form-label">
+                    Dịp <span className="filter-legend__hint">(chọn được nhiều)</span>
+                  </legend>
+                  <div className="chip-row">
+                    <button
+                      type="button"
+                      className={`chip chip--sm ${tagFilter.length === 0 ? 'is-active' : ''}`}
+                      aria-pressed={tagFilter.length === 0}
+                      onClick={() => {
+                        setTagFilter([]);
+                        setPage(1);
+                      }}
+                    >
+                      Tất cả
+                    </button>
+                    {displayTags.map((t) => {
+                      const active = tagFilter.includes(t.slug);
+                      return (
+                        <button
+                          key={t.slug}
+                          type="button"
+                          className={`chip chip--sm ${active ? 'is-active' : ''}`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            setTagFilter((prev) => toggleTagSelection(prev, t.slug));
+                            setPage(1);
+                          }}
+                        >
+                          {t.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
               </form>
             </search>
 
@@ -549,7 +563,7 @@ export function ManageDishesPage({
                       : 'Khi bạn bấm Xóa một món ở tab Danh sách món, món sẽ được lưu vĩnh viễn tại đây để bạn khôi phục bất cứ lúc nào.'}
                   </p>
                 </div>
-                {(appliedQuery !== '' || kindFilter !== '' || tagFilter !== '') && (
+                {(appliedQuery !== '' || kindFilter !== '' || tagFilter.length > 0) && (
                   <button
                     type="button"
                     className="btn btn--secondary"
@@ -557,7 +571,7 @@ export function ManageDishesPage({
                       setSearchInput('');
                       setAppliedQuery('');
                       setKindFilter('');
-                      setTagFilter('');
+                      setTagFilter([]);
                       setPage(1);
                     }}
                   >

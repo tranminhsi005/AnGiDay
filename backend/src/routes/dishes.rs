@@ -40,9 +40,31 @@ pub struct DishListResponse {
 pub(crate) struct ListDishesParams {
     pub(crate) q: Option<String>,
     pub(crate) kind: Option<DishKind>,
-    pub(crate) tag: Option<String>,
+    pub(crate) tags: Vec<String>,
     pub(crate) page: i64,
     pub(crate) limit: i64,
+}
+
+pub(crate) fn parse_tags_param(map: &HashMap<String, String>) -> Result<Vec<String>, AppError> {
+    let mut tags = Vec::new();
+    for key in ["tags", "tag"] {
+        let Some(raw) = map.get(key) else {
+            continue;
+        };
+        for part in raw.split(',') {
+            let slug = part.trim();
+            if slug.is_empty() {
+                continue;
+            }
+            if !VALID_TAG_SLUGS.contains(&slug) {
+                return Err(AppError::bad_request("Dịp lọc không hợp lệ."));
+            }
+            if !tags.iter().any(|existing: &String| existing == slug) {
+                tags.push(slug.to_string());
+            }
+        }
+    }
+    Ok(tags)
 }
 
 impl ListDishesParams {
@@ -61,15 +83,7 @@ impl ListDishesParams {
             ),
         };
 
-        let tag = match map.get("tag").map(|s| s.trim()).filter(|s| !s.is_empty()) {
-            None => None,
-            Some(raw) => {
-                if !VALID_TAG_SLUGS.contains(&raw) {
-                    return Err(AppError::bad_request("Dịp lọc không hợp lệ."));
-                }
-                Some(raw.to_string())
-            }
-        };
+        let tags = parse_tags_param(map)?;
 
         let page = match map.get("page").map(|s| s.trim()).filter(|s| !s.is_empty()) {
             None => DEFAULT_PAGE,
@@ -102,7 +116,7 @@ impl ListDishesParams {
         Ok(Self {
             q,
             kind,
-            tag,
+            tags,
             page,
             limit,
         })
@@ -151,13 +165,13 @@ fn push_list_filters(
         qb.push_bind(kind.as_str());
     }
 
-    if let Some(tag) = &params.tag {
+    if !params.tags.is_empty() {
         qb.push(
             " AND EXISTS (SELECT 1 FROM dish_tags dt JOIN tags t ON t.id = dt.tag_id \
-              WHERE dt.dish_id = d.id AND t.slug = ",
+              WHERE dt.dish_id = d.id AND t.slug = ANY(",
         );
-        qb.push_bind(tag.clone());
-        qb.push(")");
+        qb.push_bind(params.tags.clone());
+        qb.push("::TEXT[]))");
     }
 }
 
@@ -417,20 +431,33 @@ mod tests {
         let map = HashMap::from([
             ("q".into(), " phở ".into()),
             ("kind".into(), "food".into()),
-            ("tag".into(), "an-no".into()),
+            ("tags".into(), "hen-ho, an-vat, hen-ho".into()),
             ("page".into(), "2".into()),
             ("limit".into(), "10".into()),
         ]);
         let params = ListDishesParams::from_query_map(&map).unwrap();
         assert_eq!(params.q.as_deref(), Some("phở"));
         assert_eq!(params.kind, Some(DishKind::Food));
-        assert_eq!(params.tag.as_deref(), Some("an-no"));
+        assert_eq!(params.tags, vec!["hen-ho", "an-vat"]);
         assert_eq!(params.page, 2);
         assert_eq!(params.limit, 10);
 
+        let compat = ListDishesParams::from_query_map(&HashMap::from([
+            ("tag".into(), "an-no".into()),
+        ]))
+        .unwrap();
+        assert_eq!(compat.tags, vec!["an-no"]);
+
+        assert!(
+            ListDishesParams::from_query_map(&HashMap::from([("tags".into(), " , ".into())]))
+                .unwrap()
+                .tags
+                .is_empty()
+        );
         assert!(ListDishesParams::from_query_map(&HashMap::from([("page".into(), "0".into())])).is_err());
         assert!(ListDishesParams::from_query_map(&HashMap::from([("limit".into(), "101".into())])).is_err());
         assert!(ListDishesParams::from_query_map(&HashMap::from([("kind".into(), "other".into())])).is_err());
         assert!(ListDishesParams::from_query_map(&HashMap::from([("tag".into(), "bad".into())])).is_err());
+        assert!(ListDishesParams::from_query_map(&HashMap::from([("tags".into(), "hen-ho,bad".into())])).is_err());
     }
 }

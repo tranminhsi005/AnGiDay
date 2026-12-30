@@ -147,7 +147,7 @@ export interface AvoidPrefs {
 
 export interface SpinFilters {
   mode: SpinMode;
-  tag: string | null;
+  tags: string[];
   minPrice: string;
   maxPrice: string;
   meal: MealTime | null;
@@ -157,7 +157,7 @@ export interface SpinFilters {
 
 export interface SpinRequestInput {
   mode: SpinMode;
-  tag: string | null;
+  tags: string[];
   min?: number;
   max?: number;
   meal: MealTime | null;

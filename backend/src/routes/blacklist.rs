@@ -60,13 +60,13 @@ fn push_blacklist_filters(
         qb.push_bind(kind.as_str());
     }
 
-    if let Some(tag) = &params.tag {
+    if !params.tags.is_empty() {
         qb.push(
             " AND EXISTS (SELECT 1 FROM dish_tags dt JOIN tags t ON t.id = dt.tag_id \
-              WHERE dt.dish_id = d.id AND t.slug = ",
+              WHERE dt.dish_id = d.id AND t.slug = ANY(",
         );
-        qb.push_bind(tag.clone());
-        qb.push(")");
+        qb.push_bind(params.tags.clone());
+        qb.push("::TEXT[]))");
     }
 }
 

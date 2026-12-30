@@ -92,7 +92,7 @@ export function fetchSpin(input: SpinRequestInput, signal?: AbortSignal): Promis
 export interface ListDishesInput {
   q?: string;
   kind?: DishKind | '';
-  tag?: string;
+  tags?: string[];
   page?: number;
   limit?: number;
 }
@@ -101,7 +101,7 @@ function buildListQuery(input: ListDishesInput): string {
   const params = new URLSearchParams();
   if (input.q && input.q.trim() !== '') params.set('q', input.q.trim());
   if (input.kind) params.set('kind', input.kind);
-  if (input.tag) params.set('tag', input.tag);
+  if (input.tags && input.tags.length > 0) params.set('tags', input.tags.join(','));
   if (input.page !== undefined) params.set('page', String(input.page));
   if (input.limit !== undefined) params.set('limit', String(input.limit));
   const qs = params.toString();

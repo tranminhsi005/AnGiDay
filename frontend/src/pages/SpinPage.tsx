@@ -21,6 +21,7 @@ import {
   validatePriceRange,
 } from '../utils/format.ts';
 import { DEFAULT_MARQUEE_DISHES } from '../utils/landing.ts';
+import { toggleTagSelection } from '../utils/spinQuery.ts';
 import { loadAvoidPrefs, saveAvoidPrefs } from '../utils/storage.ts';
 
 type LoadingTarget = 'all' | 'food' | 'drink' | null;
@@ -40,7 +41,7 @@ export function SpinPage({
 }: SpinPageProps) {
   const [filters, setFilters] = useState<SpinFilters>(() => ({
     mode: 'food',
-    tag: null,
+    tags: [],
     minPrice: '',
     maxPrice: '',
     meal: getCurrentMealTime(),
@@ -147,10 +148,15 @@ export function SpinPage({
     setFilters((prev) => ({ ...prev, mode }));
   };
 
-  const handleChangeTag = (tag: string | null) => {
-    if (tag === filters.tag) return;
+  const handleToggleTag = (slug: string) => {
     clearResultOnFilterChange();
-    setFilters((prev) => ({ ...prev, tag }));
+    setFilters((prev) => ({ ...prev, tags: toggleTagSelection(prev.tags, slug) }));
+  };
+
+  const handleClearTags = () => {
+    if (filters.tags.length === 0) return;
+    clearResultOnFilterChange();
+    setFilters((prev) => ({ ...prev, tags: [] }));
   };
 
   const handleChangePrice = (minPrice: string, maxPrice: string) => {
@@ -189,7 +195,7 @@ export function SpinPage({
     setPriceError(null);
     setFilters((prev) => ({
       ...prev,
-      tag: null,
+      tags: [],
       minPrice: '',
       maxPrice: '',
       meal: null,
@@ -265,7 +271,7 @@ export function SpinPage({
       const data = await fetchSpin(
         {
           mode: filters.mode,
-          tag: filters.tag,
+          tags: filters.tags,
           min: validated.min,
           max: validated.max,
           meal: filters.meal,
@@ -352,7 +358,8 @@ export function SpinPage({
         rainAutoDetected={rainAutoDetected}
         isBusy={isBusy}
         onChangeMode={handleChangeMode}
-        onChangeTag={handleChangeTag}
+        onToggleTag={handleToggleTag}
+        onClearTags={handleClearTags}
         onChangePrice={handleChangePrice}
         onChangeMeal={handleChangeMeal}
         onToggleRain={handleToggleRain}

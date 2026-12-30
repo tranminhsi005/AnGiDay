@@ -1,12 +1,31 @@
 import type { SpinRequestInput } from '../types.ts';
 import { MAX_SKIPPED_IDS } from './format.ts';
 
+export function toggleTagSelection(current: string[], slug: string): string[] {
+  const trimmed = slug.trim();
+  if (!trimmed) return current;
+  return current.includes(trimmed)
+    ? current.filter((item) => item !== trimmed)
+    : [...current, trimmed];
+}
+
+export function normalizeTagList(tags: string[]): string[] {
+  const unique: string[] = [];
+  for (const raw of tags) {
+    const slug = raw.trim();
+    if (!slug || unique.includes(slug)) continue;
+    unique.push(slug);
+  }
+  return unique;
+}
+
 export function buildSpinSearchParams(input: SpinRequestInput): URLSearchParams {
   const params = new URLSearchParams();
   params.set('mode', input.mode);
 
-  if (input.tag) {
-    params.set('tag', input.tag);
+  const uniqueTags = normalizeTagList(input.tags);
+  if (uniqueTags.length > 0) {
+    params.set('tags', uniqueTags.join(','));
   }
   if (input.min !== undefined) {
     params.set('min', String(input.min));
