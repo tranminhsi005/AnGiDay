@@ -232,11 +232,12 @@ export function SpinPage({
     setLoadingTarget(target);
 
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const useFullReel = target === 'all' || filters.mode !== 'combo';
     const names = previewNames.length > 0 ? previewNames : DEFAULT_MARQUEE_DISHES;
-    const minReelMs = target === 'all' && !reduceMotion ? 860 : 0;
+    const minReelMs = useFullReel && !reduceMotion ? 860 : 0;
     const startedAt = performance.now();
 
-    if (target === 'all') {
+    if (useFullReel) {
       requestAnimationFrame(scrollResultIntoView);
       if (!reduceMotion) {
         let step = 0;
@@ -284,18 +285,14 @@ export function SpinPage({
       setLoadingTarget(null);
 
       const wonDish = data.food !== null || data.drink !== null;
-      if (target === 'all') {
-        setRevealSeq((n) => n + 1);
-        if (wonDish) {
-          triggerShake();
-          onCelebrate?.();
-        }
-        requestAnimationFrame(scrollResultIntoView);
-      } else if (data.status === 'only_option') {
+      if (target !== 'all' && data.status === 'only_option') {
         setOnlyOptionTarget(target);
-      } else if (wonDish) {
+      }
+      if (wonDish) {
         setRevealSeq((n) => n + 1);
+        triggerShake();
         onCelebrate?.();
+        requestAnimationFrame(scrollResultIntoView);
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -324,6 +321,8 @@ export function SpinPage({
   };
 
   const isBusy = loadingTarget !== null;
+  const showFullReel =
+    loadingTarget === 'all' || (loadingTarget !== null && filters.mode !== 'combo');
   const hasCards = result !== null && (result.food !== null || result.drink !== null);
   const loadingText =
     filters.mode === 'drink'
@@ -373,7 +372,7 @@ export function SpinPage({
           </div>
         )}
 
-        {!spinError && loadingTarget === 'all' && (
+        {!spinError && showFullReel && (
           <div className="reel-stage reel-stage--spinning" aria-busy="true" aria-label={loadingText}>
             <div className="spin-progress" aria-hidden="true">
               <span className="spin-progress__bar" />
@@ -398,7 +397,7 @@ export function SpinPage({
           </div>
         )}
 
-        {!spinError && loadingTarget !== 'all' && result?.status === 'no_match' && (
+        {!spinError && !showFullReel && result?.status === 'no_match' && (
           <div className="state-box state-box--empty" role="status">
             <div>
               <p className="state-box__title">Không tìm thấy món phù hợp</p>
@@ -416,7 +415,7 @@ export function SpinPage({
           </div>
         )}
 
-        {!spinError && loadingTarget !== 'all' && hasCards && (
+        {!spinError && !showFullReel && hasCards && (
           <>
             {filters.mode === 'combo' &&
               result.total_min !== null &&
