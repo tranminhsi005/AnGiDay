@@ -12,7 +12,6 @@ import { DishMarquee } from './components/DishMarquee.tsx';
 import { EffectsCanvas } from './components/EffectsCanvas.tsx';
 import { GmailOtpDialog } from './components/GmailOtpDialog.tsx';
 import { HeroSection } from './components/HeroSection.tsx';
-import { StorySection } from './components/StorySection.tsx';
 import { ManageDishesPage } from './pages/ManageDishesPage.tsx';
 import { SpinPage } from './pages/SpinPage.tsx';
 import type { AuthUser } from './types.ts';
@@ -197,7 +196,6 @@ export default function App() {
       {route === 'spin' && (
         <>
           <HeroSection onJumpToApp={() => scrollToApp(false)} />
-          <StorySection onJumpToApp={() => scrollToApp(false)} />
           <DishMarquee items={marqueeItems} />
         </>
       )}

@@ -50,34 +50,3 @@ export function buildMarqueeItems(dishes: ReadonlyArray<{ name: string }>): stri
 
   return unique;
 }
-
-export interface StoryProgress {
-  progress: number;
-  actIndex: number;
-  actProgress: number;
-}
-
-export function computeStoryProgress(
-  rectTop: number,
-  sectionHeight: number,
-  viewportHeight: number,
-  actCount = 4,
-): StoryProgress {
-  const safeActs = Math.max(1, Math.floor(actCount));
-  const scrollable = sectionHeight - viewportHeight;
-  if (!Number.isFinite(scrollable) || scrollable <= 0) {
-    return { progress: 0, actIndex: 0, actProgress: 0 };
-  }
-
-  const raw = -rectTop / scrollable;
-  const clamped = Math.min(0.9999, Math.max(0, Number.isFinite(raw) ? raw : 0));
-  const scaled = clamped * safeActs;
-  const actIndex = Math.min(safeActs - 1, Math.floor(scaled));
-  const actProgress = Math.min(1, Math.max(0, scaled - actIndex));
-
-  return {
-    progress: clamped,
-    actIndex,
-    actProgress,
-  };
-}

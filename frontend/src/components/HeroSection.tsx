@@ -165,17 +165,13 @@ export function HeroSection({ onJumpToApp }: HeroSectionProps) {
           <span>ăn gì?</span>
         </h1>
 
-        <p className="hero-subtitle">Cuộn xuống. Chuyện này chắc bạn quen.</p>
+        <p className="hero-subtitle">Cuộn xuống hoặc bấm quay để chốt món ngay.</p>
 
         <div className="hero-actions">
           <button type="button" className="hero-cta" onClick={onJumpToApp}>
             <span>Quay món ngay</span>
             <ArrowDownIcon size={18} weight="bold" aria-hidden="true" />
           </button>
-          <a className="hero-scroll-hint" href="#cau-chuyen">
-            <span>Cuộn để xem câu chuyện</span>
-            <ArrowDownIcon size={15} weight="bold" aria-hidden="true" />
-          </a>
         </div>
       </div>
     </section>
