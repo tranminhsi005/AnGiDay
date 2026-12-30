@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use an_gi_gio_backend::auth::{sha256_hex, CSRF_HEADER_NAME, CSRF_HEADER_VALUE, SESSION_COOKIE_NAME};
+use an_gi_gio_backend::config::EmailConfig;
 use an_gi_gio_backend::db;
 use an_gi_gio_backend::routes::{self, AppState, StorageConfig};
 
@@ -22,7 +24,7 @@ async fn setup_test_app() -> (PgPool, Router) {
 
     let pool = db::create_pool(&url).await.expect("Không kết nối được Postgres test");
     db::run_migrations(&pool).await.expect("Chạy migration test thất bại");
-    sqlx::query("TRUNCATE TABLE dish_tags, dishes RESTART IDENTITY")
+    sqlx::query("TRUNCATE TABLE user_blacklisted_dishes, user_sessions, email_otps, users, dish_tags, dishes RESTART IDENTITY")
         .execute(&pool)
         .await
         .expect("Dọn bảng test thất bại");
@@ -34,13 +36,52 @@ async fn setup_test_app() -> (PgPool, Router) {
             supabase_secret_key: "sb_secret_test_only".into(),
             supabase_bucket: "dish-images".into(),
         },
+        EmailConfig::default(),
+        false,
     );
     let app = routes::build_router(state, "http://localhost:5173").unwrap();
     (pool, app)
 }
 
-async fn send_json(app: &Router, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+async fn create_session_cookie(pool: &PgPool, email: &str) -> String {
+    let (user_id,): (uuid::Uuid,) = sqlx::query_as(
+        "INSERT INTO users (email) VALUES ($1) \
+         ON CONFLICT (email) DO UPDATE SET last_login_at = now() \
+         RETURNING id",
+    )
+    .bind(email)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+
+    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    let token_hash = sha256_hex(&token);
+    sqlx::query(
+        "INSERT INTO user_sessions (user_id, token_hash, expires_at) \
+         VALUES ($1, $2, now() + interval '1 day')",
+    )
+    .bind(user_id)
+    .bind(&token_hash)
+    .execute(pool)
+    .await
+    .unwrap();
+
+    format!("{SESSION_COOKIE_NAME}={token}")
+}
+
+async fn send_json(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+    cookie: Option<&str>,
+) -> (StatusCode, Value) {
     let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        builder = builder
+            .header(header::COOKIE, c)
+            .header(CSRF_HEADER_NAME, CSRF_HEADER_VALUE);
+    }
     let req_body = if let Some(val) = body {
         builder = builder.header(header::CONTENT_TYPE, "application/json");
         Body::from(val.to_string())
@@ -79,13 +120,15 @@ async fn dishes_crud_search_filter_pagination_and_soft_delete() {
         "close_time": "14:00"
     });
 
-    let (status, created) = send_json(&app, Method::POST, "/api/dishes", Some(payload)).await;
+    let (status, created) =
+        send_json(&app, Method::POST, "/api/dishes", Some(payload), None).await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(created["open_time"], "06:30");
     assert_eq!(created["close_time"], "14:00");
     let id = created["id"].as_str().unwrap().to_string();
 
-    let (status, fetched) = send_json(&app, Method::GET, &format!("/api/dishes/{id}"), None).await;
+    let (status, fetched) =
+        send_json(&app, Method::GET, &format!("/api/dishes/{id}"), None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(fetched["name"], "Bún bò Huế đặc biệt");
 
@@ -93,6 +136,7 @@ async fn dishes_crud_search_filter_pagination_and_soft_delete() {
         &app,
         Method::GET,
         "/api/dishes?q=hu%E1%BA%BF&kind=food&tag=an-no&page=1&limit=10",
+        None,
         None,
     )
     .await;
@@ -118,30 +162,71 @@ async fn dishes_crud_search_filter_pagination_and_soft_delete() {
         Method::PUT,
         &format!("/api/dishes/{id}"),
         Some(update_payload),
+        None,
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(updated["is_vegetarian"], true);
     assert!(updated["maps_url"].is_null());
 
-    // Xóa mềm
-    let (status, _) = send_json(&app, Method::DELETE, &format!("/api/dishes/{id}"), None).await;
+    // Chưa đăng nhập không thể xóa
+    let (status, _) =
+        send_json(&app, Method::DELETE, &format!("/api/dishes/{id}"), None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // User A đưa món vào Blacklist cá nhân
+    let cookie_a = create_session_cookie(&pool, "alice@gmail.com").await;
+    let cookie_b = create_session_cookie(&pool, "bob@gmail.com").await;
+    let (status, _) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/dishes/{id}"),
+        None,
+        Some(&cookie_a),
+    )
+    .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
-    // Ẩn khỏi GET detail, list và spin
-    let (status, _) = send_json(&app, Method::GET, &format!("/api/dishes/{id}"), None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (_status, list_after) = send_json(&app, Method::GET, "/api/dishes", None).await;
-    assert_eq!(list_after["total"], 0);
-    let (_status, spin_after) = send_json(&app, Method::GET, "/api/spin?mode=food", None).await;
-    assert_eq!(spin_after["status"], "no_match");
+    // Với User A: ẩn khỏi list và spin, xuất hiện trong blacklist
+    let (_status, list_a) = send_json(&app, Method::GET, "/api/dishes", None, Some(&cookie_a)).await;
+    assert_eq!(list_a["total"], 0);
+    let (_status, spin_a) =
+        send_json(&app, Method::GET, "/api/spin?mode=food", None, Some(&cookie_a)).await;
+    assert_eq!(spin_a["status"], "no_match");
+    let (status, bl_a) = send_json(&app, Method::GET, "/api/blacklist", None, Some(&cookie_a)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bl_a["total"], 1);
+    assert_eq!(bl_a["items"][0]["id"], id);
 
-    // Dòng vẫn còn trong DB với deleted_at != NULL
+    // Với User B và khách chưa đăng nhập: vẫn thấy và quay trúng bình thường
+    let (_status, list_b) = send_json(&app, Method::GET, "/api/dishes", None, Some(&cookie_b)).await;
+    assert_eq!(list_b["total"], 1);
+    let (_status, list_guest) = send_json(&app, Method::GET, "/api/dishes", None, None).await;
+    assert_eq!(list_guest["total"], 1);
+    let (_status, spin_b) =
+        send_json(&app, Method::GET, "/api/spin?mode=food", None, Some(&cookie_b)).await;
+    assert_eq!(spin_b["status"], "ok");
+
+    // User A khôi phục món từ Blacklist
+    let (status, _) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/blacklist/{id}"),
+        None,
+        Some(&cookie_a),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_status, list_a_after) =
+        send_json(&app, Method::GET, "/api/dishes", None, Some(&cookie_a)).await;
+    assert_eq!(list_a_after["total"], 1);
+
+    // Dòng gốc chưa bao giờ bị đánh dấu deleted_at
     let (deleted_at_present,): (bool,) =
         sqlx::query_as("SELECT deleted_at IS NOT NULL FROM dishes WHERE id = $1::UUID")
             .bind(&id)
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert!(deleted_at_present);
+    assert!(!deleted_at_present);
 }

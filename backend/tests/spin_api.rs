@@ -38,6 +38,8 @@ async fn setup_test_app() -> (PgPool, Router) {
             supabase_secret_key: "sb_secret_test_only".into(),
             supabase_bucket: "dish-images".into(),
         },
+        an_gi_gio_backend::config::EmailConfig::default(),
+        false,
     );
     let app = routes::build_router(state, "http://localhost:5173").unwrap();
     (pool, app)

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { TrashIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { EyeSlashIcon, WarningCircleIcon } from '@phosphor-icons/react';
 
 interface ConfirmDeleteDialogProps {
   dishName: string | null;
+  userEmail?: string | null;
   isDeleting: boolean;
   error: string | null;
   onCancel: () => void;
@@ -11,6 +12,7 @@ interface ConfirmDeleteDialogProps {
 
 export function ConfirmDeleteDialog({
   dishName,
+  userEmail,
   isDeleting,
   error,
   onCancel,
@@ -46,12 +48,13 @@ export function ConfirmDeleteDialog({
     >
       <div className="confirm-dialog__body">
         <div className="confirm-dialog__header">
-          <TrashIcon size={22} weight="bold" aria-hidden="true" />
-          <h2 id="confirm-delete-title">Xác nhận xóa món</h2>
+          <EyeSlashIcon size={22} weight="bold" aria-hidden="true" />
+          <h2 id="confirm-delete-title">Đưa món vào Blacklist?</h2>
         </div>
         <p className="confirm-dialog__desc">
-          Bạn có chắc muốn xóa <strong>{dishName}</strong>? Món sẽ được ẩn khỏi danh sách và kết
-          quả quay.
+          Món <strong>{dishName}</strong> sẽ bị ẩn khỏi danh sách và vòng quay của riêng{' '}
+          <strong>{userEmail ?? 'tài khoản này'}</strong>. Mọi người khác vẫn thấy bình thường và
+          bạn có thể khôi phục bất cứ lúc nào trong mục <strong>Blacklist</strong>.
         </p>
 
         {error && (
@@ -76,7 +79,7 @@ export function ConfirmDeleteDialog({
             onClick={onConfirm}
             disabled={isDeleting}
           >
-            {isDeleting ? 'Đang xóa...' : 'Xóa món'}
+            {isDeleting ? 'Đang ẩn...' : 'Đưa vào Blacklist'}
           </button>
         </div>
       </div>

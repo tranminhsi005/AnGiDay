@@ -80,6 +80,13 @@ async fn cmd_serve() -> Result<(), String> {
         .await
         .map_err(|e| format!("Chạy migration thất bại: {e}"))?;
 
+    let cookie_secure = cfg.frontend_origin.starts_with("https://");
+    if !cfg.email.is_configured() {
+        tracing::warn!(
+            "Chưa cấu hình BREVO_API_KEY/BREVO_SENDER_EMAIL — chức năng gửi mã OTP Gmail sẽ tạm trả 503."
+        );
+    }
+
     let state = AppState::new(
         pool,
         StorageConfig {
@@ -87,6 +94,8 @@ async fn cmd_serve() -> Result<(), String> {
             supabase_secret_key: cfg.supabase_secret_key,
             supabase_bucket: cfg.supabase_bucket,
         },
+        cfg.email,
+        cookie_secure,
     );
     let app = routes::build_router(state, &cfg.frontend_origin)?;
 

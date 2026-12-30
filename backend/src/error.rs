@@ -6,9 +6,11 @@ use serde::Serialize;
 #[derive(Debug)]
 pub enum AppError {
     BadRequest(&'static str, String),
+    Unauthorized(String),
     NotFound(String),
     PayloadTooLarge(String),
     RateLimited(String),
+    ServiceUnavailable(String),
     Internal,
 }
 
@@ -28,6 +30,10 @@ impl AppError {
         Self::BadRequest("BAD_REQUEST", message.into())
     }
 
+    pub fn unauthorized(message: impl Into<String>) -> Self {
+        Self::Unauthorized(message.into())
+    }
+
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::NotFound(message.into())
     }
@@ -39,15 +45,23 @@ impl AppError {
     pub fn rate_limited(message: impl Into<String>) -> Self {
         Self::RateLimited(message.into())
     }
+
+    pub fn service_unavailable(message: impl Into<String>) -> Self {
+        Self::ServiceUnavailable(message.into())
+    }
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code, message) = match self {
             Self::BadRequest(code, msg) => (StatusCode::BAD_REQUEST, code, msg),
+            Self::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED", msg),
             Self::NotFound(msg) => (StatusCode::NOT_FOUND, "NOT_FOUND", msg),
             Self::PayloadTooLarge(msg) => (StatusCode::PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", msg),
             Self::RateLimited(msg) => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", msg),
+            Self::ServiceUnavailable(msg) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", msg)
+            }
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "INTERNAL_ERROR",
@@ -86,6 +100,10 @@ mod tests {
         assert_eq!(json["error"]["code"], "BAD_REQUEST");
         assert_eq!(json["error"]["message"], "Dữ liệu không hợp lệ");
 
+        let (status, json) = read_error_response(AppError::unauthorized("Chưa đăng nhập")).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(json["error"]["code"], "UNAUTHORIZED");
+
         let (status, json) = read_error_response(AppError::not_found("Không tìm thấy món")).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(json["error"]["code"], "NOT_FOUND");
@@ -97,6 +115,11 @@ mod tests {
         let (status, json) = read_error_response(AppError::rate_limited("Quá nhiều yêu cầu")).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(json["error"]["code"], "RATE_LIMITED");
+
+        let (status, json) =
+            read_error_response(AppError::service_unavailable("Dịch vụ chưa sẵn sàng")).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(json["error"]["code"], "SERVICE_UNAVAILABLE");
 
         let (status, json) = read_error_response(AppError::Internal).await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);

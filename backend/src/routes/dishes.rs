@@ -2,12 +2,13 @@ use std::collections::HashMap;
 
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use serde::Serialize;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
+use crate::auth::{require_csrf_header, AuthenticatedUser, OptionalUser};
 use crate::error::AppError;
 use crate::models::{Dish, DishKind, DishRow, VALID_TAG_SLUGS};
 use crate::rate_limit::ClientIp;
@@ -18,7 +19,7 @@ const DEFAULT_PAGE: i64 = 1;
 const DEFAULT_LIMIT: i64 = 10;
 const MAX_LIMIT: i64 = 100;
 
-const SELECT_DISH_COLS: &str =
+pub(crate) const SELECT_DISH_COLS: &str =
     "d.id, d.name, d.kind, d.price_min, d.price_max, d.meal_times, \
      COALESCE((SELECT array_agg(t.slug ORDER BY array_position(ARRAY['hen-ho', 'an-vat', 'cong-vien', 'an-no']::TEXT[], t.slug) NULLS LAST, t.slug) \
                FROM dish_tags dt JOIN tags t ON t.id = dt.tag_id \
@@ -36,16 +37,16 @@ pub struct DishListResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ListDishesParams {
-    q: Option<String>,
-    kind: Option<DishKind>,
-    tag: Option<String>,
-    page: i64,
-    limit: i64,
+pub(crate) struct ListDishesParams {
+    pub(crate) q: Option<String>,
+    pub(crate) kind: Option<DishKind>,
+    pub(crate) tag: Option<String>,
+    pub(crate) page: i64,
+    pub(crate) limit: i64,
 }
 
 impl ListDishesParams {
-    fn from_query_map(map: &HashMap<String, String>) -> Result<Self, AppError> {
+    pub(crate) fn from_query_map(map: &HashMap<String, String>) -> Result<Self, AppError> {
         let q = map
             .get("q")
             .map(|s| s.trim())
@@ -108,7 +109,7 @@ impl ListDishesParams {
     }
 }
 
-fn escape_ilike(input: &str) -> String {
+pub(crate) fn escape_ilike(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
         match ch {
@@ -122,8 +123,21 @@ fn escape_ilike(input: &str) -> String {
     out
 }
 
-fn push_list_filters(qb: &mut QueryBuilder<'_, Postgres>, params: &ListDishesParams) {
+fn push_list_filters(
+    qb: &mut QueryBuilder<'_, Postgres>,
+    params: &ListDishesParams,
+    user_id: Option<Uuid>,
+) {
     qb.push("d.deleted_at IS NULL");
+
+    if let Some(uid) = user_id {
+        qb.push(
+            " AND NOT EXISTS (SELECT 1 FROM user_blacklisted_dishes ub \
+              WHERE ub.user_id = ",
+        );
+        qb.push_bind(uid);
+        qb.push(" AND ub.dish_id = d.id)");
+    }
 
     if let Some(q) = &params.q {
         let pattern = format!("%{}%", escape_ilike(q));
@@ -147,20 +161,22 @@ fn push_list_filters(qb: &mut QueryBuilder<'_, Postgres>, params: &ListDishesPar
     }
 }
 
-fn parse_dish_id(raw: &str) -> Result<Uuid, AppError> {
+pub(crate) fn parse_dish_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::bad_request("ID món không phải UUID hợp lệ."))
 }
 
 pub async fn list_dishes(
     State(state): State<AppState>,
+    OptionalUser(user): OptionalUser,
     raw: Result<Query<HashMap<String, String>>, QueryRejection>,
 ) -> Result<Json<DishListResponse>, AppError> {
     let Query(query_map) =
         raw.map_err(|_| AppError::bad_request("Tham số truy vấn không hợp lệ."))?;
     let params = ListDishesParams::from_query_map(&query_map)?;
+    let user_id = user.map(|u| u.id);
 
     let mut count_qb = QueryBuilder::new("SELECT COUNT(*)::BIGINT FROM dishes d WHERE ");
-    push_list_filters(&mut count_qb, &params);
+    push_list_filters(&mut count_qb, &params, user_id);
     let (total,): (i64,) = count_qb.build_query_as().fetch_one(&state.pool).await?;
 
     let total_pages = if total == 0 {
@@ -171,7 +187,7 @@ pub async fn list_dishes(
     let offset = params.page.saturating_sub(1).saturating_mul(params.limit);
 
     let mut list_qb = QueryBuilder::new(format!("SELECT {SELECT_DISH_COLS} FROM dishes d WHERE "));
-    push_list_filters(&mut list_qb, &params);
+    push_list_filters(&mut list_qb, &params, user_id);
     list_qb.push(" ORDER BY d.created_at DESC, d.id DESC LIMIT ");
     list_qb.push_bind(params.limit);
     list_qb.push(" OFFSET ");
@@ -318,22 +334,33 @@ pub async fn update_dish(
 pub async fn delete_dish(
     State(state): State<AppState>,
     ClientIp(client_ip): ClientIp,
+    headers: HeaderMap,
+    AuthenticatedUser(user): AuthenticatedUser,
     Path(raw_id): Path<String>,
 ) -> Result<StatusCode, AppError> {
+    require_csrf_header(&headers)?;
     state.write_limiter.check(client_ip)?;
 
     let id = parse_dish_id(&raw_id)?;
-    let affected = sqlx::query(
-        "UPDATE dishes SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
+    let exists: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM dishes WHERE id = $1 AND deleted_at IS NULL")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?;
+
+    if exists.is_none() {
+        return Err(AppError::not_found("Không tìm thấy món ăn để đưa vào Blacklist."));
+    }
+
+    sqlx::query(
+        "INSERT INTO user_blacklisted_dishes (user_id, dish_id) \
+         VALUES ($1, $2) \
+         ON CONFLICT (user_id, dish_id) DO NOTHING",
     )
+    .bind(user.id)
     .bind(id)
     .execute(&state.pool)
-    .await?
-    .rows_affected();
-
-    if affected == 0 {
-        return Err(AppError::not_found("Không tìm thấy món ăn để xóa."));
-    }
+    .await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

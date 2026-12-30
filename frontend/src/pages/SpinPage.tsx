@@ -26,12 +26,14 @@ import { loadAvoidPrefs, saveAvoidPrefs } from '../utils/storage.ts';
 type LoadingTarget = 'all' | 'food' | 'drink' | null;
 
 interface SpinPageProps {
+  userId?: string | null;
   previewNames?: string[];
   onRainChange?: (rain: boolean) => void;
   onCelebrate?: () => void;
 }
 
 export function SpinPage({
+  userId = null,
   previewNames = DEFAULT_MARQUEE_DISHES,
   onRainChange,
   onCelebrate,
@@ -130,6 +132,14 @@ export function SpinPage({
     setOnlyOptionTarget(null);
     setSpinError(null);
   }, [stopReelTimer]);
+
+  const prevUserIdRef = useRef(userId);
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId) {
+      prevUserIdRef.current = userId;
+      clearResultOnFilterChange();
+    }
+  }, [userId, clearResultOnFilterChange]);
 
   const handleChangeMode = (mode: SpinMode) => {
     if (mode === filters.mode) return;

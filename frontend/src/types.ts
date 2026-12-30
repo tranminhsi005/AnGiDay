@@ -105,6 +105,33 @@ export interface ImageUploadResponse {
   image_url: string;
 }
 
+export interface AuthUser {
+  id: string;
+  email: string;
+}
+
+export interface AuthMeResponse {
+  user: AuthUser | null;
+}
+
+export interface RequestOtpResponse {
+  email: string;
+  expires_in_seconds: number;
+  cooldown_seconds: number;
+}
+
+export interface BlacklistedDish extends Dish {
+  blacklisted_at: string;
+}
+
+export interface BlacklistListResponse {
+  items: BlacklistedDish[];
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+}
+
 export interface ApiErrorEnvelope {
   error?: {
     code?: string;

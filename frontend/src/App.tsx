@@ -3,15 +3,19 @@ import {
   ListBulletsIcon,
   MoonIcon,
   ShuffleIcon,
+  SignInIcon,
+  SignOutIcon,
   SunIcon,
 } from '@phosphor-icons/react';
-import { fetchDishes } from './api/client.ts';
+import { fetchCurrentUser, fetchDishes, logoutUser } from './api/client.ts';
 import { DishMarquee } from './components/DishMarquee.tsx';
 import { EffectsCanvas } from './components/EffectsCanvas.tsx';
+import { GmailOtpDialog } from './components/GmailOtpDialog.tsx';
 import { HeroSection } from './components/HeroSection.tsx';
 import { StorySection } from './components/StorySection.tsx';
 import { ManageDishesPage } from './pages/ManageDishesPage.tsx';
 import { SpinPage } from './pages/SpinPage.tsx';
+import type { AuthUser } from './types.ts';
 import { buildMarqueeItems, DEFAULT_MARQUEE_DISHES } from './utils/landing.ts';
 import {
   loadThemePreference,
@@ -42,7 +46,14 @@ export default function App() {
   const [celebrateSeq, setCelebrateSeq] = useState(0);
   const [marqueeItems, setMarqueeItems] = useState<string[]>(DEFAULT_MARQUEE_DISHES);
 
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authReason, setAuthReason] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const pendingAuthCallbackRef = useRef<((authed: AuthUser) => void) | null>(null);
+
   const appSectionRef = useRef<HTMLDivElement | null>(null);
+  const userId = user?.id ?? null;
 
   useEffect(() => {
     const onPopState = () => setRoute(readRouteFromPath());
@@ -72,6 +83,16 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
+    fetchCurrentUser(controller.signal)
+      .then((res) => setUser(res.user))
+      .catch(() => {
+        // Bỏ qua lỗi mạng khi kiểm tra phiên lúc mở trang.
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     fetchDishes({ page: 1, limit: 24 }, controller.signal)
       .then((res) => {
         setMarqueeItems(buildMarqueeItems(res.items));
@@ -80,7 +101,7 @@ export default function App() {
         // Giữ danh sách fallback khi backend chưa phản hồi.
       });
     return () => controller.abort();
-  }, []);
+  }, [userId]);
 
   const scrollToApp = useCallback((instant = false) => {
     const target = appSectionRef.current;
@@ -108,6 +129,47 @@ export default function App() {
   const handleCelebrate = useCallback(() => {
     setCelebrateSeq((n) => n + 1);
   }, []);
+
+  const handleRequireAuth = useCallback(
+    (reason: string, onSuccess?: (authed: AuthUser) => void) => {
+      pendingAuthCallbackRef.current = onSuccess ?? null;
+      setAuthReason(reason);
+      setAuthDialogOpen(true);
+    },
+    [],
+  );
+
+  const handleAuthExpired = useCallback(() => {
+    setUser(null);
+  }, []);
+
+  const handleAuthenticated = useCallback((authed: AuthUser) => {
+    setUser(authed);
+    setAuthDialogOpen(false);
+    setAuthReason(null);
+    const cb = pendingAuthCallbackRef.current;
+    pendingAuthCallbackRef.current = null;
+    if (cb) {
+      cb(authed);
+    }
+  }, []);
+
+  const handleCloseAuthDialog = useCallback(() => {
+    pendingAuthCallbackRef.current = null;
+    setAuthDialogOpen(false);
+  }, []);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logoutUser();
+    } catch {
+      // Vẫn xóa state cục bộ dù mạng chập chờn.
+    } finally {
+      setUser(null);
+      setLoggingOut(false);
+    }
+  };
 
   const handleBrandClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
@@ -177,6 +239,36 @@ export default function App() {
                 <ListBulletsIcon size={17} weight="bold" aria-hidden="true" />
                 <span>Quản lý món</span>
               </a>
+
+              {user ? (
+                <div className="auth-user-pill" title={user.email}>
+                  <span className="auth-user-pill__email">{user.email}</span>
+                  <button
+                    type="button"
+                    className="auth-user-pill__logout"
+                    onClick={() => void handleLogout()}
+                    disabled={loggingOut}
+                    aria-label="Đăng xuất"
+                    title="Đăng xuất"
+                  >
+                    <SignOutIcon size={16} weight="bold" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="top-nav__link"
+                  onClick={() =>
+                    handleRequireAuth(
+                      'Đăng nhập bằng Gmail (xác thực OTP) để quản lý Blacklist món ăn riêng của bạn.',
+                    )
+                  }
+                >
+                  <SignInIcon size={17} weight="bold" aria-hidden="true" />
+                  <span>Đăng nhập</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 className="theme-toggle"
@@ -197,12 +289,17 @@ export default function App() {
         <main id="main-content" className="container main-content" tabIndex={-1}>
           {route === 'spin' ? (
             <SpinPage
+              userId={userId}
               previewNames={marqueeItems}
               onRainChange={setRainActive}
               onCelebrate={handleCelebrate}
             />
           ) : (
-            <ManageDishesPage />
+            <ManageDishesPage
+              user={user}
+              onRequireAuth={handleRequireAuth}
+              onAuthExpired={handleAuthExpired}
+            />
           )}
         </main>
       </div>
@@ -212,6 +309,13 @@ export default function App() {
           <p>Dữ liệu thời tiết: Open-Meteo</p>
         </div>
       </footer>
+
+      <GmailOtpDialog
+        open={authDialogOpen}
+        reason={authReason}
+        onClose={handleCloseAuthDialog}
+        onAuthenticated={handleAuthenticated}
+      />
     </div>
   );
 }

@@ -6,6 +6,7 @@ use axum::Json;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
+use crate::auth::OptionalUser;
 use crate::error::AppError;
 use crate::models::{
     Dish, DishKind, DishRow, MealTime, RerollTarget, SpinMode, SpinResponse, SpinStatus,
@@ -242,9 +243,11 @@ pub fn remaining_budget_for_combo_reroll(
 
 pub async fn spin(
     State(state): State<AppState>,
+    OptionalUser(user): OptionalUser,
     raw: Result<Query<HashMap<String, String>>, QueryRejection>,
 ) -> Result<Json<SpinResponse>, AppError> {
     let pool = &state.pool;
+    let user_id = user.map(|u| u.id);
     let Query(query_map) =
         raw.map_err(|_| AppError::bad_request("Tham số truy vấn không hợp lệ."))?;
     let params = SpinParams::from_query_map(&query_map)?;
@@ -255,6 +258,7 @@ pub async fn spin(
                 pool,
                 DishKind::Food,
                 &params,
+                user_id,
                 params.min,
                 params.max,
                 None,
@@ -270,6 +274,7 @@ pub async fn spin(
                 pool,
                 DishKind::Drink,
                 &params,
+                user_id,
                 params.min,
                 params.max,
                 None,
@@ -280,14 +285,22 @@ pub async fn spin(
                 None => SpinResponse::no_match(),
             }
         }
-        (SpinMode::Combo, None) => match pick_combo_pair(pool, &params).await? {
+        (SpinMode::Combo, None) => match pick_combo_pair(pool, &params, user_id).await? {
             Some((food, drink)) => SpinResponse::combo(food, drink, SpinStatus::Ok),
             None => SpinResponse::no_match(),
         },
         (SpinMode::Food, Some(RerollTarget::Food)) => {
             let current_id = params.current_food.expect("đã kiểm tra khi parse");
-            match reroll_single(pool, DishKind::Food, current_id, &params, params.min, params.max)
-                .await?
+            match reroll_single(
+                pool,
+                DishKind::Food,
+                current_id,
+                &params,
+                user_id,
+                params.min,
+                params.max,
+            )
+            .await?
             {
                 Some((food, status)) => SpinResponse::single_food(food, status),
                 None => SpinResponse::no_match(),
@@ -300,6 +313,7 @@ pub async fn spin(
                 DishKind::Drink,
                 current_id,
                 &params,
+                user_id,
                 params.min,
                 params.max,
             )
@@ -309,7 +323,7 @@ pub async fn spin(
                 None => SpinResponse::no_match(),
             }
         }
-        (SpinMode::Combo, Some(target)) => reroll_combo(pool, target, &params).await?,
+        (SpinMode::Combo, Some(target)) => reroll_combo(pool, target, &params, user_id).await?,
         (SpinMode::Food, Some(RerollTarget::Drink))
         | (SpinMode::Drink, Some(RerollTarget::Food)) => {
             unreachable!("đã chặn khi parse SpinParams")
@@ -324,17 +338,20 @@ async fn reroll_single(
     kind: DishKind,
     current_id: Uuid,
     params: &SpinParams,
+    user_id: Option<Uuid>,
     min_price: Option<i64>,
     max_price: Option<i64>,
 ) -> Result<Option<(Dish, SpinStatus)>, AppError> {
     if let Some(new_dish) =
-        pick_single_dish(pool, kind, params, min_price, max_price, Some(current_id)).await?
+        pick_single_dish(pool, kind, params, user_id, min_price, max_price, Some(current_id))
+            .await?
     {
         return Ok(Some((new_dish, SpinStatus::Ok)));
     }
 
-    let kept = fetch_eligible_dish_by_id(pool, current_id, kind, params, min_price, max_price)
-        .await?;
+    let kept =
+        fetch_eligible_dish_by_id(pool, current_id, kind, params, user_id, min_price, max_price)
+            .await?;
     Ok(kept.map(|dish| (dish, SpinStatus::OnlyOption)))
 }
 
@@ -342,6 +359,7 @@ async fn reroll_combo(
     pool: &PgPool,
     target: RerollTarget,
     params: &SpinParams,
+    user_id: Option<Uuid>,
 ) -> Result<SpinResponse, AppError> {
     let (current_food, current_drink) = (
         params.current_food.expect("đã kiểm tra khi parse"),
@@ -355,7 +373,7 @@ async fn reroll_combo(
 
     // Thẻ giữ lại không lọc giá đơn lẻ vì tổng giá combo quyết định hợp lệ ngân sách.
     let Some(kept) =
-        fetch_eligible_dish_by_id(pool, kept_id, kept_kind, params, None, None).await?
+        fetch_eligible_dish_by_id(pool, kept_id, kept_kind, params, user_id, None, None).await?
     else {
         return Ok(SpinResponse::no_match());
     };
@@ -364,7 +382,7 @@ async fn reroll_combo(
         remaining_budget_for_combo_reroll(params.min, params.max, kept.price_min, kept.price_max);
 
     let Some((picked, status)) =
-        reroll_single(pool, reroll_kind, reroll_id, params, eff_min, eff_max).await?
+        reroll_single(pool, reroll_kind, reroll_id, params, user_id, eff_min, eff_max).await?
     else {
         return Ok(SpinResponse::no_match());
     };
@@ -375,8 +393,21 @@ async fn reroll_combo(
     })
 }
 
-fn push_common_filters(qb: &mut QueryBuilder<'_, Postgres>, params: &SpinParams) {
+fn push_common_filters(
+    qb: &mut QueryBuilder<'_, Postgres>,
+    params: &SpinParams,
+    user_id: Option<Uuid>,
+) {
     qb.push("d.deleted_at IS NULL");
+
+    if let Some(uid) = user_id {
+        qb.push(
+            " AND NOT EXISTS (SELECT 1 FROM user_blacklisted_dishes ub \
+              WHERE ub.user_id = ",
+        );
+        qb.push_bind(uid);
+        qb.push(" AND ub.dish_id = d.id)");
+    }
 
     if let Some(tag) = &params.tag {
         qb.push(
@@ -452,12 +483,13 @@ async fn pick_single_dish(
     pool: &PgPool,
     kind: DishKind,
     params: &SpinParams,
+    user_id: Option<Uuid>,
     min_price: Option<i64>,
     max_price: Option<i64>,
     exclude_id: Option<Uuid>,
 ) -> Result<Option<Dish>, AppError> {
     let mut qb = QueryBuilder::new("WITH picked AS (SELECT d.id FROM dishes d WHERE ");
-    push_common_filters(&mut qb, params);
+    push_common_filters(&mut qb, params, user_id);
     qb.push(" AND d.kind = ");
     qb.push_bind(kind.as_str());
 
@@ -488,13 +520,14 @@ async fn pick_single_dish(
 async fn pick_combo_pair(
     pool: &PgPool,
     params: &SpinParams,
+    user_id: Option<Uuid>,
 ) -> Result<Option<(Dish, Dish)>, AppError> {
     let mut qb = QueryBuilder::new(
         "WITH eligible AS (SELECT d.id, d.kind, d.price_min, d.price_max, ",
     );
     push_weight_expr(&mut qb, params);
     qb.push(" AS weight FROM dishes d WHERE ");
-    push_common_filters(&mut qb, params);
+    push_common_filters(&mut qb, params, user_id);
 
     // Pre-prune: vì món còn lại luôn có price_min > 0, món nào tự vượt max thì không thể ghép cặp.
     if let Some(max_val) = params.max {
@@ -556,6 +589,7 @@ async fn fetch_eligible_dish_by_id(
     id: Uuid,
     kind: DishKind,
     params: &SpinParams,
+    user_id: Option<Uuid>,
     min_price: Option<i64>,
     max_price: Option<i64>,
 ) -> Result<Option<Dish>, AppError> {
@@ -566,7 +600,7 @@ async fn fetch_eligible_dish_by_id(
     qb.push(" AND d.kind = ");
     qb.push_bind(kind.as_str());
     qb.push(" AND ");
-    push_common_filters(&mut qb, params);
+    push_common_filters(&mut qb, params, user_id);
 
     if let Some(min_val) = min_price {
         qb.push(" AND d.price_max::BIGINT >= ");
