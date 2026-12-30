@@ -8,10 +8,12 @@ import {
   SunIcon,
 } from '@phosphor-icons/react';
 import { fetchCurrentUser, fetchDishes, logoutUser } from './api/client.ts';
+import { AudioControls } from './components/AudioControls.tsx';
 import { DishMarquee } from './components/DishMarquee.tsx';
 import { EffectsCanvas } from './components/EffectsCanvas.tsx';
 import { GmailOtpDialog } from './components/GmailOtpDialog.tsx';
 import { HeroSection } from './components/HeroSection.tsx';
+import { useAudioManager } from './hooks/useAudioManager.ts';
 import { ManageDishesPage } from './pages/ManageDishesPage.tsx';
 import { SpinPage } from './pages/SpinPage.tsx';
 import type { AuthUser } from './types.ts';
@@ -44,6 +46,7 @@ export default function App() {
   const [rainActive, setRainActive] = useState(false);
   const [celebrateSeq, setCelebrateSeq] = useState(0);
   const [marqueeItems, setMarqueeItems] = useState<string[]>(DEFAULT_MARQUEE_DISHES);
+  const audio = useAudioManager();
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
@@ -127,7 +130,8 @@ export default function App() {
 
   const handleCelebrate = useCallback(() => {
     setCelebrateSeq((n) => n + 1);
-  }, []);
+    audio.playSpinSfx();
+  }, [audio.playSpinSfx]);
 
   const handleRequireAuth = useCallback(
     (reason: string, onSuccess?: (authed: AuthUser) => void) => {
@@ -290,6 +294,7 @@ export default function App() {
               userId={userId}
               previewNames={marqueeItems}
               onRainChange={setRainActive}
+              onSpinStart={audio.unlockAudio}
               onCelebrate={handleCelebrate}
             />
           ) : (
@@ -313,6 +318,15 @@ export default function App() {
         reason={authReason}
         onClose={handleCloseAuthDialog}
         onAuthenticated={handleAuthenticated}
+      />
+
+      <AudioControls
+        bgmEnabled={audio.bgmEnabled}
+        sfxEnabled={audio.sfxEnabled}
+        bgmPlaying={audio.bgmPlaying}
+        bgmNeedsUnlock={audio.bgmNeedsUnlock}
+        onToggleBgm={audio.toggleBgm}
+        onToggleSfx={audio.toggleSfx}
       />
     </div>
   );

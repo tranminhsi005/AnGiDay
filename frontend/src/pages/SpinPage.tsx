@@ -30,6 +30,7 @@ interface SpinPageProps {
   userId?: string | null;
   previewNames?: string[];
   onRainChange?: (rain: boolean) => void;
+  onSpinStart?: () => void;
   onCelebrate?: () => void;
 }
 
@@ -37,6 +38,7 @@ export function SpinPage({
   userId = null,
   previewNames = DEFAULT_MARQUEE_DISHES,
   onRainChange,
+  onSpinStart,
   onCelebrate,
 }: SpinPageProps) {
   const [filters, setFilters] = useState<SpinFilters>(() => ({
@@ -237,6 +239,7 @@ export function SpinPage({
       return;
     }
 
+    onSpinStart?.();
     setPriceError(null);
     setSpinError(null);
     setOnlyOptionTarget(null);
